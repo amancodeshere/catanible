@@ -1,0 +1,284 @@
+import type {
+  BoardBounds,
+  BoardState,
+  EdgeData,
+  HarborData,
+  HexTileData,
+  MapType,
+  PortType,
+  VertexData,
+} from './types.js';
+
+export const HEX_SIZE = 100;
+
+const CLASSIC_HARBOR_TYPES: PortType[] = [
+  '3:1',
+  'grain',
+  'ore',
+  '3:1',
+  'wool',
+  '3:1',
+  '3:1',
+  'brick',
+  'lumber',
+];
+
+const EXPANDED_HARBOR_TYPES: PortType[] = [
+  '3:1',
+  'grain',
+  'ore',
+  '3:1',
+  'wool',
+  '3:1',
+  '3:1',
+  'brick',
+  'lumber',
+  '3:1',
+  'wool',
+];
+
+export function axialToPixel(q: number, r: number): { x: number; y: number } {
+  const x = HEX_SIZE * Math.sqrt(3) * (q + r / 2);
+  const y = HEX_SIZE * (3 / 2) * r;
+  return { x, y };
+}
+
+export function getAxialCoordsForMap(mapType: MapType): Array<{ q: number; r: number }> {
+  const coords: Array<{ q: number; r: number }> = [];
+
+  if (mapType === 'expanded56p') {
+    // 7 rows with lengths 3-4-5-6-5-4-3 (30 hexes total)
+    for (let r = -3; r <= 3; r++) {
+      const qMin = Math.max(-3, -3 - r);
+      const qMax = Math.min(2, 2 - r);
+      for (let q = qMin; q <= qMax; q++) {
+        coords.push({ q, r });
+      }
+    }
+    return coords;
+  }
+
+  // classic4p and duel1v1: radius 2 hexagon (19 hexes)
+  for (let r = -2; r <= 2; r++) {
+    const qMin = Math.max(-2, -2 - r);
+    const qMax = Math.min(2, 2 - r);
+    for (let q = qMin; q <= qMax; q++) {
+      coords.push({ q, r });
+    }
+  }
+  return coords;
+}
+
+function vertexKey(x: number, y: number): string {
+  return `${Math.round(x * 100)},${Math.round(y * 100)}`;
+}
+
+function edgeKey(v1: string, v2: string): string {
+  return v1 < v2 ? `${v1}|${v2}` : `${v2}|${v1}`;
+}
+
+export function createBoardGeometry(mapType: MapType): BoardState {
+  const axialCoords = getAxialCoordsForMap(mapType);
+
+  const hexes: Record<string, HexTileData> = {};
+  const vertices: Record<string, VertexData> = {};
+  const edges: Record<string, EdgeData> = {};
+  const hexOrder: string[] = [];
+
+  const vertexKeyToId = new Map<string, string>();
+  const edgeKeyToId = new Map<string, string>();
+  let nextVertexIdx = 0;
+  let nextEdgeIdx = 0;
+
+  for (let hIdx = 0; hIdx < axialCoords.length; hIdx++) {
+    const { q, r } = axialCoords[hIdx];
+    const hexId = `h_${hIdx}`;
+    const { x, y } = axialToPixel(q, r);
+
+    const hexVertexIds: string[] = [];
+    const hexEdgeIds: string[] = [];
+
+    for (let corner = 0; corner < 6; corner++) {
+      const angle = Math.PI / 6 + corner * (Math.PI / 3);
+      const vx = x + HEX_SIZE * Math.cos(angle);
+      const vy = y + HEX_SIZE * Math.sin(angle);
+      const vKey = vertexKey(vx, vy);
+
+      let vId = vertexKeyToId.get(vKey);
+      if (!vId) {
+        vId = `v_${nextVertexIdx++}`;
+        vertexKeyToId.set(vKey, vId);
+        vertices[vId] = {
+          id: vId,
+          x: vx,
+          y: vy,
+          hexIds: [],
+          edgeIds: [],
+          adjacentVertexIds: [],
+          port: null,
+          building: null,
+        };
+      }
+
+      if (!vertices[vId].hexIds.includes(hexId)) {
+        vertices[vId].hexIds.push(hexId);
+      }
+      hexVertexIds.push(vId);
+    }
+
+    for (let i = 0; i < 6; i++) {
+      const vAId = hexVertexIds[i];
+      const vBId = hexVertexIds[(i + 1) % 6];
+      const eKey = edgeKey(vAId, vBId);
+
+      let eId = edgeKeyToId.get(eKey);
+      if (!eId) {
+        eId = `e_${nextEdgeIdx++}`;
+        edgeKeyToId.set(eKey, eId);
+        const vA = vertices[vAId];
+        const vB = vertices[vBId];
+        edges[eId] = {
+          id: eId,
+          vertexIds: [vAId, vBId],
+          x1: vA.x,
+          y1: vA.y,
+          x2: vB.x,
+          y2: vB.y,
+          hexIds: [],
+          adjacentEdgeIds: [],
+          road: null,
+        };
+
+        if (!vA.edgeIds.includes(eId)) vA.edgeIds.push(eId);
+        if (!vB.edgeIds.includes(eId)) vB.edgeIds.push(eId);
+        if (!vA.adjacentVertexIds.includes(vBId)) vA.adjacentVertexIds.push(vBId);
+        if (!vB.adjacentVertexIds.includes(vAId)) vB.adjacentVertexIds.push(vAId);
+      }
+
+      if (!edges[eId].hexIds.includes(hexId)) {
+        edges[eId].hexIds.push(hexId);
+      }
+      hexEdgeIds.push(eId);
+    }
+
+    hexes[hexId] = {
+      id: hexId,
+      q,
+      r,
+      x,
+      y,
+      terrain: 'desert',
+      numberToken: null,
+      vertexIds: hexVertexIds,
+      edgeIds: hexEdgeIds,
+      hasRobber: false,
+    };
+    hexOrder.push(hexId);
+  }
+
+  // Populate adjacentEdgeIds for all edges
+  for (const edge of Object.values(edges)) {
+    const adjSet = new Set<string>();
+    for (const vId of edge.vertexIds) {
+      for (const otherEdgeId of vertices[vId].edgeIds) {
+        if (otherEdgeId !== edge.id) {
+          adjSet.add(otherEdgeId);
+        }
+      }
+    }
+    edge.adjacentEdgeIds = Array.from(adjSet);
+  }
+
+  // Compute coastal edges and place harbors
+  const coastalEdges = Object.values(edges).filter((e) => e.hexIds.length === 1);
+  let centerX = 0;
+  let centerY = 0;
+  for (const h of Object.values(hexes)) {
+    centerX += h.x;
+    centerY += h.y;
+  }
+  centerX /= hexOrder.length;
+  centerY /= hexOrder.length;
+
+  coastalEdges.sort((a, b) => {
+    const midAX = (a.x1 + a.x2) / 2;
+    const midAY = (a.y1 + a.y2) / 2;
+    const midBX = (b.x1 + b.x2) / 2;
+    const midBY = (b.y1 + b.y2) / 2;
+    const angleA = Math.atan2(midAY - centerY, midAX - centerX);
+    const angleB = Math.atan2(midBY - centerY, midBX - centerX);
+    return angleA - angleB;
+  });
+
+  const harborTypes =
+    mapType === 'expanded56p' ? EXPANDED_HARBOR_TYPES : CLASSIC_HARBOR_TYPES;
+  const harbors: HarborData[] = [];
+
+  for (let i = 0; i < harborTypes.length; i++) {
+    const edgeIdx = Math.floor((i * coastalEdges.length) / harborTypes.length);
+    const edge = coastalEdges[edgeIdx];
+    const h = hexes[edge.hexIds[0]];
+    const midX = (edge.x1 + edge.x2) / 2;
+    const midY = (edge.y1 + edge.y2) / 2;
+
+    const dx = midX - h.x;
+    const dy = midY - h.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dx / len;
+    const ny = dy / len;
+
+    const hx = midX + nx * 68;
+    const hy = midY + ny * 68;
+    const angle = Math.atan2(ny, nx);
+    const portType = harborTypes[i];
+
+    harbors.push({
+      id: `harbor_${i}`,
+      type: portType,
+      edgeId: edge.id,
+      vertexIds: [edge.vertexIds[0], edge.vertexIds[1]],
+      x: hx,
+      y: hy,
+      angle,
+    });
+
+    vertices[edge.vertexIds[0]].port = portType;
+    vertices[edge.vertexIds[1]].port = portType;
+  }
+
+  // Compute bounds with padding for harbors
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const v of Object.values(vertices)) {
+    if (v.x < minX) minX = v.x;
+    if (v.x > maxX) maxX = v.x;
+    if (v.y < minY) minY = v.y;
+    if (v.y > maxY) maxY = v.y;
+  }
+  for (const hb of harbors) {
+    if (hb.x < minX) minX = hb.x;
+    if (hb.x > maxX) maxX = hb.x;
+    if (hb.y < minY) minY = hb.y;
+    if (hb.y > maxY) maxY = hb.y;
+  }
+
+  const PADDING = 120;
+  const bounds: BoardBounds = {
+    minX: minX - PADDING,
+    maxX: maxX + PADDING,
+    minY: minY - PADDING,
+    maxY: maxY + PADDING,
+  };
+
+  return {
+    hexes,
+    vertices,
+    edges,
+    harbors,
+    hexOrder,
+    bounds,
+  };
+}

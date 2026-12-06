@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Klaus_Bot",
+    "avatar": "🦁",
+    "gamesPlayed": 42,
+    "wins": 24,
+    "totalVP": 386,
+    "elo": 1285
+  },
+  {
+    "name": "SettlerKing",
+    "avatar": "👑",
+    "gamesPlayed": 38,
+    "wins": 20,
+    "totalVP": 349,
+    "elo": 1240
+  },
+  {
+    "name": "OreWhale",
+    "avatar": "🐺",
+    "gamesPlayed": 31,
+    "wins": 15,
+    "totalVP": 281,
+    "elo": 1190
+  },
+  {
+    "name": "BrickRoad",
+    "avatar": "🦊",
+    "gamesPlayed": 29,
+    "wins": 13,
+    "totalVP": 254,
+    "elo": 1145
+  },
+  {
+    "name": "Aria_AI",
+    "avatar": "🦉",
+    "gamesPlayed": 35,
+    "wins": 15,
+    "totalVP": 302,
+    "elo": 1110
+  },
+  {
+    "name": "SheepBaron",
+    "avatar": "🐻",
+    "gamesPlayed": 24,
+    "wins": 9,
+    "totalVP": 208,
+    "elo": 1065
+  }
+]
