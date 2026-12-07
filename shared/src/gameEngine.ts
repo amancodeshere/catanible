@@ -46,6 +46,15 @@ export function canAfford(resources: ResourceMap, cost: ResourceMap): boolean {
   );
 }
 
+function tradeRecipients(state: GameState, playerId: string) {
+  return state.players.filter((player) => player.id !== playerId && (player.isBot || player.connected));
+}
+
+function availableTradeResources(state: GameState, playerId: string): ResourceType[] {
+  const recipients = tradeRecipients(state, playerId);
+  return RESOURCES.filter((resource) => recipients.some((player) => player.resources[resource] > 0));
+}
+
 export function getBestTradeRatio(
   state: GameState | ClientGameState,
   playerId: string,
@@ -507,7 +516,41 @@ function checkWin(state: GameState): boolean {
   return false;
 }
 
+function declineUnaffordableTrades(state: GameState): void {
+  for (const offer of state.activeTrades) {
+    if (offer.status !== 'open') continue;
+    const proposer = state.players.find((player) => player.id === offer.fromPlayerId);
+    if (!proposer || !canAfford(proposer.resources, offer.give)) {
+      offer.status = 'cancelled';
+      addLog(state, 'trade', 'A trade closed because the offered cards were no longer available.');
+      continue;
+    }
+
+    let declined = false;
+    for (const [playerId, response] of Object.entries(offer.responses)) {
+      if (response === 'declined') continue;
+      const recipient = state.players.find((player) => player.id === playerId);
+      if (recipient && canAfford(recipient.resources, offer.want)) continue;
+      offer.responses[playerId] = 'declined';
+      declined = true;
+    }
+    if (declined && Object.values(offer.responses).every((response) => response === 'declined')) {
+      offer.status = 'cancelled';
+      addLog(state, 'trade', 'A trade was declined because no recipient had the requested cards.');
+    }
+  }
+}
+
 export function applyAction(
+  state: GameState,
+  action: GameAction
+): { state: GameState; error?: string } {
+  const result = applyGameAction(state, action);
+  if (!result.error && result.state !== state) declineUnaffordableTrades(result.state);
+  return result;
+}
+
+function applyGameAction(
   state: GameState,
   action: GameAction
 ): { state: GameState; error?: string } {
@@ -1140,7 +1183,8 @@ export function applyAction(
       if (action.playerId !== nextState.activePlayerId) {
         return { state, error: 'Not your turn' };
       }
-      if (action.give === action.receive || action.giveAmount <= 0) {
+      if (!RESOURCES.includes(action.give) || !RESOURCES.includes(action.receive) ||
+          action.give === action.receive || !Number.isSafeInteger(action.giveAmount) || action.giveAmount <= 0) {
         return { state, error: 'Invalid bank trade' };
       }
 
@@ -1178,30 +1222,51 @@ export function applyAction(
       if (nextState.phase !== 'MAIN') {
         return { state, error: 'Cannot create trade offer in current phase' };
       }
-      if (action.playerId !== nextState.activePlayerId) {
+      const original = action.counterOfId
+        ? nextState.activeTrades.find((trade) => trade.id === action.counterOfId && trade.status === 'open')
+        : undefined;
+      const isCounter = original?.responses[player.id] === 'pending';
+      if (action.counterOfId && !isCounter) {
+        return { state, error: 'This offer can no longer be countered.' };
+      }
+      if (!isCounter && action.playerId !== nextState.activePlayerId) {
         return { state, error: 'Only the active player can propose trades' };
       }
-      if (totalResources(action.give) <= 0 || totalResources(action.want) <= 0) {
+      if (!action.give || !action.want ||
+          !RESOURCES.every((resource) =>
+            Number.isSafeInteger(action.give[resource]) && action.give[resource] >= 0 &&
+            Number.isSafeInteger(action.want[resource]) && action.want[resource] >= 0
+          ) ||
+          totalResources(action.give) <= 0 || totalResources(action.want) <= 0) {
         return { state, error: 'Trade must offer and request at least 1 resource' };
+      }
+      if (RESOURCES.some((resource) => action.give[resource] > 0 && action.want[resource] > 0)) {
+        return { state, error: 'Choose different resources to give and receive.' };
       }
       if (!canAfford(player.resources, action.give)) {
         return { state, error: 'Insufficient resources for trade offer' };
       }
 
-      const targets =
-        action.targetPlayerIds ??
-        nextState.players.filter((p) => p.id !== player.id).map((p) => p.id);
-      const responses: TradeOffer['responses'] = {};
-      for (const tId of targets) {
-        if (tId !== player.id) {
-          responses[tId] = 'pending';
-        }
+      const available = availableTradeResources(nextState, player.id);
+      if (RESOURCES.some((resource) => action.want[resource] > 0 && !available.includes(resource))) {
+        return { state, error: 'No other available player holds one of the requested resources.' };
       }
+
+      const targetIds = original ? [original.fromPlayerId] : action.targetPlayerIds;
+      if (targetIds !== null && !Array.isArray(targetIds)) {
+        return { state, error: 'Choose at least one available player.' };
+      }
+      const targets = tradeRecipients(nextState, player.id)
+        .filter((target) => targetIds === null || targetIds.includes(target.id))
+        .map((target) => target.id);
+      if (!targets.length) return { state, error: 'Choose at least one available player.' };
+
+      const responses: TradeOffer['responses'] = Object.fromEntries(targets.map((id) => [id, 'pending']));
 
       const offer: TradeOffer = {
         id: nextId('trade'),
         fromPlayerId: player.id,
-        targetPlayerIds: action.targetPlayerIds,
+        targetPlayerIds: targetIds === null ? null : targets,
         give: { ...action.give },
         want: { ...action.want },
         responses,
@@ -1210,8 +1275,14 @@ export function applyAction(
         counterOfId: action.counterOfId,
       };
 
+      if (original) {
+        original.responses[player.id] = 'declined';
+        if (Object.values(original.responses).every((response) => response === 'declined')) {
+          original.status = 'cancelled';
+        }
+      }
       nextState.activeTrades.push(offer);
-      addLog(nextState, 'trade', `${player.name} proposed a trade.`, player.id);
+      addLog(nextState, 'trade', `${player.name} ${original ? 'made a counteroffer' : 'proposed a trade'}.`, player.id);
       return { state: nextState };
     }
 
@@ -1228,6 +1299,9 @@ export function applyAction(
       }
       if (!(action.playerId in trade.responses)) {
         return { state, error: 'You are not a target of this trade' };
+      }
+      if (trade.responses[action.playerId] !== 'pending') {
+        return { state, error: 'This player has already responded to the offer.' };
       }
       if (action.response === 'accepted' && !canAfford(player.resources, trade.want)) {
         return { state, error: 'Insufficient resources to accept trade' };
@@ -1375,6 +1449,7 @@ export function toClientGameState(
     players: publicPlayers,
     myPlayerId: viewerPlayerId,
     myResources: viewer ? { ...viewer.resources } : EMPTY_RESOURCES(),
+    availableTradeResources: viewer && state.phase === 'MAIN' ? availableTradeResources(state, viewer.id) : [],
     myDevCards: viewer ? viewer.devCards.map((c) => ({ ...c })) : [],
     myHiddenVP: viewer ? viewer.hiddenVP : 0,
     phase: state.phase,

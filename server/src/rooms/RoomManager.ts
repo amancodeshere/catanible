@@ -17,6 +17,7 @@ import {
   type ChatMessage,
   type ClientToServerEvents,
   type GameAction,
+  type GameActionResult,
   type GameSettings,
   type GameState,
   type MapType,
@@ -231,16 +232,16 @@ export class RoomManager {
         resource,
       }))
     );
-    socket.on('game:bankTrade', ({ give, giveAmount, receive }) =>
+    socket.on('game:bankTrade', ({ give, giveAmount, receive }, reply) =>
       this.handleSocketAction(socket, (playerId) => ({
         type: 'BANK_TRADE',
         playerId,
         give,
         giveAmount,
         receive,
-      }))
+      }), reply)
     );
-    socket.on('game:createTradeOffer', ({ give, want, targetPlayerIds, counterOfId }) =>
+    socket.on('game:createTradeOffer', ({ give, want, targetPlayerIds, counterOfId }, reply) =>
       this.handleSocketAction(socket, (playerId) => ({
         type: 'CREATE_TRADE_OFFER',
         playerId,
@@ -248,7 +249,7 @@ export class RoomManager {
         want,
         targetPlayerIds,
         counterOfId,
-      }))
+      }), reply)
     );
     socket.on('game:respondTrade', ({ tradeId, response }) =>
       this.handleSocketAction(socket, (playerId) => ({
@@ -943,19 +944,16 @@ export class RoomManager {
 
   private handleSocketAction(
     socket: TypedSocket,
-    buildAction: (playerId: string) => GameAction
+    buildAction: (playerId: string) => GameAction,
+    reply?: (result: GameActionResult) => void
   ): void {
     const ctx = this.getRoomAndPlayer(socket);
-    if (!ctx) return;
-    const { room, player } = ctx;
-    if (!room.game) {
-      socket.emit('game:error', { message: 'Game has not started yet.' });
-      return;
-    }
-
-    const action = buildAction(player.id);
-    const result = this.dispatchGameAction(room, action);
-    if (result.error) {
+    const result = ctx?.room.game
+      ? this.dispatchGameAction(ctx.room, buildAction(ctx.player.id))
+      : { ok: false, error: 'Game has not started yet.' };
+    if (typeof reply === 'function') {
+      reply(result);
+    } else if (result.error) {
       socket.emit('game:error', { message: result.error });
     }
   }
@@ -963,7 +961,7 @@ export class RoomManager {
   private dispatchGameAction(
     room: InternalRoom,
     action: GameAction
-  ): { ok: boolean; error?: string } {
+  ): GameActionResult {
     if (!room.game) return { ok: false, error: 'No active game.' };
 
     const prevPhase = room.game.phase;

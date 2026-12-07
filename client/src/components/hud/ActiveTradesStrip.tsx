@@ -1,5 +1,5 @@
 import React from 'react';
-import { PLAYER_COLOR_HEX, RESOURCES, type ResourceMap } from '@catanible/shared';
+import { PLAYER_COLOR_HEX, RESOURCES, canAfford, type ResourceMap } from '@catanible/shared';
 import { ArrowRight, Check, RefreshCw, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { ResourceIcon } from '../icons/ResourceIcons';
@@ -46,6 +46,7 @@ export const ActiveTradesStrip: React.FC = () => {
         const isTargeted =
           offer.targetPlayerIds === null ||
           (myPlayerId !== null && offer.targetPlayerIds.includes(myPlayerId));
+        const canAccept = canAfford(gameState.myResources, offer.want);
         const myResponse = myPlayerId ? offer.responses[myPlayerId] : undefined;
 
         const acceptedResponders = Object.entries(offer.responses)
@@ -87,12 +88,12 @@ export const ActiveTradesStrip: React.FC = () => {
             {/* Gives -> Wants */}
             <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
               <div className="flex items-center gap-1">
-                <span className="text-xs font-bold text-slate-700">Gives</span>
+                <span className="text-xs font-bold text-slate-700">{isProposer ? 'You give' : isTargeted ? 'You receive' : 'Gives'}</span>
                 {renderResourceList(offer.give)}
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <div className="flex items-center gap-1">
-                <span className="text-xs font-bold text-slate-700">Wants</span>
+                <span className="text-xs font-bold text-slate-700">{isProposer ? 'You receive' : isTargeted ? 'You give' : 'Wants'}</span>
                 {renderResourceList(offer.want)}
               </div>
             </div>
@@ -140,11 +141,13 @@ export const ActiveTradesStrip: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  disabled={!canAccept}
+                  title={canAccept ? undefined : 'You do not have the requested cards'}
                   onClick={() => respondTrade(offer.id, 'accepted')}
-                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer disabled:opacity-55 disabled:cursor-default"
                 >
                   <Check className="w-3 h-3" />
-                  Accept
+                  {canAccept ? 'Accept' : 'Missing cards'}
                 </button>
                 <button
                   type="button"

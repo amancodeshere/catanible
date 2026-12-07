@@ -1,409 +1,235 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Building2, Minus, Plus, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, ArrowRightLeft, ArrowUp, Landmark, Users, X } from 'lucide-react';
 import {
-  EMPTY_RESOURCES,
-  PLAYER_COLOR_HEX,
-  RESOURCES,
-  RESOURCE_META,
-  type ResourceMap,
-  type ResourceType,
+  EMPTY_RESOURCES, PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, canAfford,
+  type ResourceMap, type ResourceType,
 } from '@catanible/shared';
 import { useGameStore } from '../../store/gameStore';
-import { ResourceIcon } from '../icons/ResourceIcons';
+import { ResourceCard, ResourceIcon } from '../icons/ResourceIcons';
 
-export const TradeModal: React.FC = () => {
-  const {
-    activeModal,
-    gameState,
-    counterOfferTarget,
-    setActiveModal,
-    bankTrade,
-    createTradeOffer,
-  } = useGameStore();
+interface TradeModalProps {
+  handPick: { resource: ResourceType } | null;
+  onHandPickConsumed: () => void;
+}
 
-  const [mode, setMode] = useState<'players' | 'bank'>('players');
-  const [give, setGive] = useState<ResourceMap>(EMPTY_RESOURCES);
-  const [want, setWant] = useState<ResourceMap>(EMPTY_RESOURCES);
-  const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
-
-  const opponents = useMemo(
-    () =>
-      gameState
-        ? gameState.players.filter((p) => p.id !== gameState.myPlayerId)
-        : [],
-    [gameState]
-  );
-
-  useEffect(() => {
-    if (activeModal !== 'trade' || !gameState) return;
-
-    if (counterOfferTarget) {
-      setMode('players');
-      // Pre-fill: what they wanted becomes what we give (clamped to what we have)
-      const nextGive = EMPTY_RESOURCES();
-      const nextWant = EMPTY_RESOURCES();
-      for (const r of RESOURCES) {
-        nextGive[r] = Math.min(counterOfferTarget.want[r] ?? 0, gameState.myResources[r] ?? 0);
-        nextWant[r] = counterOfferTarget.give[r] ?? 0;
-      }
-      setGive(nextGive);
-      setWant(nextWant);
-      setSelectedTargets([counterOfferTarget.fromPlayerId]);
-    } else {
-      setGive(EMPTY_RESOURCES());
-      setWant(EMPTY_RESOURCES());
-      setSelectedTargets(opponents.map((o) => o.id));
-    }
-  }, [activeModal, counterOfferTarget, gameState?.gameId]);
-
-  if (activeModal !== 'trade' || !gameState) return null;
-
-  const myResources = gameState.myResources;
-  const ratios = gameState.legalActions.tradeRatios;
-
-  const giveEntries = RESOURCES.filter((r) => give[r] > 0);
-  const wantEntries = RESOURCES.filter((r) => want[r] > 0);
-
-  // Bank trade validation: 1 give resource at exact ratio, 1 receive resource at amount 1
-  const bankGiveRes: ResourceType | null = giveEntries.length === 1 ? giveEntries[0] : null;
-  const bankWantRes: ResourceType | null = wantEntries.length === 1 ? wantEntries[0] : null;
-  const bankRatio = bankGiveRes ? ratios[bankGiveRes] : 4;
-  const canSubmitBank =
-    mode === 'bank' &&
-    bankGiveRes !== null &&
-    bankWantRes !== null &&
-    bankGiveRes !== bankWantRes &&
-    give[bankGiveRes] === bankRatio &&
-    want[bankWantRes] === 1 &&
-    (myResources[bankGiveRes] ?? 0) >= bankRatio &&
-    (gameState.bank[bankWantRes] ?? 0) >= 1;
-
-  const totalGive = RESOURCES.reduce((acc, r) => acc + give[r], 0);
-  const totalWant = RESOURCES.reduce((acc, r) => acc + want[r], 0);
-  const canSubmitPlayers =
-    mode === 'players' &&
-    totalGive > 0 &&
-    totalWant > 0 &&
-    selectedTargets.length > 0 &&
-    gameState.legalActions.canTrade;
-
-  const handleAdjustGive = (res: ResourceType, delta: number) => {
-    if (mode === 'bank') {
-      const ratio = ratios[res];
-      if (delta > 0) {
-        if ((myResources[res] ?? 0) < ratio) return;
-        const next = EMPTY_RESOURCES();
-        next[res] = ratio;
-        setGive(next);
-      } else {
-        setGive(EMPTY_RESOURCES());
-      }
-      return;
-    }
-
-    setGive((prev) => {
-      const max = myResources[res] ?? 0;
-      const nextVal = Math.max(0, Math.min(max, prev[res] + delta));
-      return { ...prev, [res]: nextVal };
-    });
-  };
-
-  const handleAdjustWant = (res: ResourceType, delta: number) => {
-    if (mode === 'bank') {
-      if (delta > 0) {
-        const next = EMPTY_RESOURCES();
-        next[res] = 1;
-        setWant(next);
-      } else {
-        setWant(EMPTY_RESOURCES());
-      }
-      return;
-    }
-
-    setWant((prev) => {
-      const nextVal = Math.max(0, Math.min(12, prev[res] + delta));
-      return { ...prev, [res]: nextVal };
-    });
-  };
-
-  const toggleTarget = (id: string) => {
-    setSelectedTargets((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const handleSwitchMode = (nextMode: 'players' | 'bank') => {
-    setMode(nextMode);
-    setGive(EMPTY_RESOURCES());
-    setWant(EMPTY_RESOURCES());
-  };
-
-  const handleSubmit = () => {
-    if (mode === 'bank' && canSubmitBank && bankGiveRes && bankWantRes) {
-      bankTrade(bankGiveRes, bankRatio, bankWantRes);
-      setActiveModal('none');
-    } else if (mode === 'players' && canSubmitPlayers) {
-      const allSelected = selectedTargets.length === opponents.length;
-      createTradeOffer(
-        give,
-        want,
-        allSelected ? null : selectedTargets,
-        counterOfferTarget?.id
-      );
-    }
-  };
+function SelectedCards({ cards, side, onRemove }: {
+  cards: ResourceMap;
+  side: 'give' | 'receive';
+  onRemove: (resource: ResourceType) => void;
+}) {
+  const selected = RESOURCES.filter((resource) => cards[resource] > 0);
+  const isGive = side === 'give';
+  const label = isGive ? 'You give' : 'You receive';
+  const Arrow = isGive ? ArrowUp : ArrowDown;
 
   return (
-    <div className="game-trade-overlay">
-      <div className="game-trade-panel" role="dialog" aria-labelledby="trade-heading">
-        {/* Header */}
-        <div className="game-trade-header">
-          <div className="flex items-center gap-2.5">
-            <ArrowRightLeft className="w-5 h-5" />
-            <h2
-              id="trade-heading" className="text-xl font-black"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              {counterOfferTarget ? 'Counter Trade Offer' : 'Trade Resources'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveModal('none')}
-            className="p-1 rounded-lg hover:bg-white/20 transition cursor-pointer"
-            aria-label="Close trade modal"
-          >
-            <X className="w-5 h-5" />
+    <div className="game-trade-selection" role="group" aria-label={label}>
+      <strong><Arrow size={17} aria-hidden="true" />{label}</strong>
+      <div className="game-trade-picked">
+        {selected.length === 0 && <span>{isGive ? 'Pick cards from your hand below' : 'Pick cards to request above'}</span>}
+        {selected.map((resource) => (
+          <button key={resource} type="button" title={RESOURCE_META[resource].label}
+            aria-label={`Remove ${RESOURCE_META[resource].label} from ${side}`}
+            onClick={() => onRemove(resource)}>
+            <ResourceIcon type={resource} size={25} />
+            <b>{cards[resource]}</b>
+            <X size={13} aria-hidden="true" />
           </button>
-        </div>
-
-        <div className="game-trade-body">
-            <div className="game-trade-tabs">
-              <button
-                type="button"
-                aria-pressed={mode === 'players'}
-                onClick={() => handleSwitchMode('players')}
-                className="game-trade-tab"
-              >
-                <Users className="w-3.5 h-3.5" />
-                Players
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'bank'}
-                onClick={() => handleSwitchMode('bank')}
-                className="game-trade-tab"
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                Bank / Ports
-              </button>
-            </div>
-
-          <div className="game-trade-columns">
-          {/* Left: Give */}
-          <div className="game-trade-column">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-black uppercase tracking-wider text-rose-700">
-                You Give
-              </span>
-              <span className="text-xs font-bold text-slate-500">Total: {totalGive}</span>
-            </div>
-            <div className="game-trade-list">
-              {RESOURCES.map((res) => {
-                const have = myResources[res] ?? 0;
-                const val = give[res];
-                const step = mode === 'bank' ? ratios[res] : 1;
-                const canInc = mode === 'bank' ? have >= step && val === 0 : val < have;
-
-                return (
-                  <div
-                    key={res}
-                    className="game-trade-resource"
-                  >
-                    <div className="flex items-center gap-2">
-                      <ResourceIcon type={res} size={22} />
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-800">
-                          {RESOURCE_META[res].label}
-                        </div>
-                        <div className="text-[10px] font-semibold text-slate-600">
-                          {have} in hand{mode === 'bank' ? ` · ${step}:1` : ''}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="game-trade-quantity">
-                      <button
-                        type="button"
-                        disabled={val <= 0}
-                        onClick={() => handleAdjustGive(res, -step)}
-                        aria-label={`Decrease give ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-sm font-black text-slate-900">
-                        {val}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canInc}
-                        onClick={() => handleAdjustGive(res, step)}
-                        aria-label={`Increase give ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right: Receive */}
-          <div className="game-trade-column">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
-                You Receive
-              </span>
-              <span className="text-xs font-bold text-slate-500">Total: {totalWant}</span>
-            </div>
-            <div className="game-trade-list">
-              {RESOURCES.map((res) => {
-                const val = want[res];
-                const bankAvail = gameState.bank[res] ?? 0;
-                const canInc =
-                  mode === 'bank' ? val === 0 && bankAvail >= 1 && res !== bankGiveRes : val < 12;
-
-                return (
-                  <div
-                    key={res}
-                    className="game-trade-resource"
-                  >
-                    <div className="flex items-center gap-2">
-                      <ResourceIcon type={res} size={22} />
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-800">
-                          {RESOURCE_META[res].label}
-                        </div>
-                        {mode === 'bank' && !gameState.settings.hideBankCards && (
-                          <div className="text-[10px] font-semibold text-slate-600">
-                            {bankAvail} in bank
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="game-trade-quantity">
-                      <button
-                        type="button"
-                        disabled={val <= 0}
-                        onClick={() => handleAdjustWant(res, -1)}
-                        aria-label={`Decrease receive ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-sm font-black text-slate-900">
-                        {val}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canInc}
-                        onClick={() => handleAdjustWant(res, 1)}
-                        aria-label={`Increase receive ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          </div>
-          {mode === 'players' && (
-              <div className="game-trade-targets">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-600">
-                    Offer To
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTargets(opponents.map((o) => o.id))}
-                    className="text-[11px] font-bold text-sky-600 hover:underline cursor-pointer"
-                  >
-                    Select All
-                  </button>
-                </div>
-                <div className="game-trade-target-list">
-                  {opponents.map((opp) => {
-                    const checked = selectedTargets.includes(opp.id);
-                    const palette = PLAYER_COLOR_HEX[opp.color];
-                    return (
-                      <label
-                        key={opp.id}
-                        className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition ${
-                          checked
-                            ? 'bg-white border-sky-400'
-                            : 'bg-slate-100/60 border-slate-200 opacity-70'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0"
-                            style={{ backgroundColor: palette.fill }}
-                          />
-                          <span className="text-xs font-extrabold text-slate-800 truncate">
-                            {opp.avatar} {opp.name}
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleTarget(opp.id)}
-                          className="accent-sky-600"
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-          )}
-          {mode === 'bank' && (
-            <p className="game-trade-summary" aria-live="polite">
-              {bankGiveRes && bankWantRes
-                ? `Exchange ${bankRatio} ${RESOURCE_META[bankGiveRes].label.toLowerCase()} for 1 ${RESOURCE_META[bankWantRes].label.toLowerCase()} at ${bankRatio}:1`
-                : 'Choose one resource to give at your displayed rate and one to receive.'}
-            </p>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="game-trade-footer">
-          <button
-            type="button"
-            onClick={() => setActiveModal('none')}
-            className="px-4 py-2 rounded-xl bg-white border-2 border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-sm cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={mode === 'bank' ? !canSubmitBank : !canSubmitPlayers}
-            onClick={handleSubmit}
-            className={`px-5 py-2 rounded-xl font-black text-sm border transition ${
-              (mode === 'bank' ? canSubmitBank : canSubmitPlayers)
-                ? 'bg-emerald-800 hover:bg-emerald-700 text-white border-emerald-900 cursor-pointer'
-                : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
-            }`}
-          >
-            {mode === 'bank' ? 'Make bank trade' : 'Send trade offer'}
-          </button>
-        </div>
+        ))}
       </div>
     </div>
   );
-};
+}
+
+export function TradeModal({ handPick, onHandPickConsumed }: TradeModalProps) {
+  const gameState = useGameStore((s) => s.gameState);
+  const counter = useGameStore((s) => s.counterOfferTarget);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
+  const bankTrade = useGameStore((s) => s.bankTrade);
+  const createTradeOffer = useGameStore((s) => s.createTradeOffer);
+
+  const [mode, setMode] = useState<'players' | 'bank'>('players');
+  const [give, setGive] = useState<ResourceMap>(() => {
+    const initial = EMPTY_RESOURCES();
+    if (counter && gameState) {
+      for (const resource of RESOURCES) initial[resource] = Math.min(counter.want[resource], gameState.myResources[resource]);
+    }
+    return initial;
+  });
+  const [want, setWant] = useState<ResourceMap>(() => counter ? { ...counter.give } : EMPTY_RESOURCES());
+  const [targets, setTargets] = useState<string[] | null>(() => counter ? [counter.fromPlayerId] : null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  const addGive = useCallback((resource: ResourceType) => {
+    if (!gameState || sending) return;
+    const ratio = gameState.legalActions.tradeRatios[resource];
+    const name = RESOURCE_META[resource].label.toLowerCase();
+    if (want[resource] > 0) {
+      setError(`Remove ${name} from your request before offering it.`);
+      return;
+    }
+
+    const amount = mode === 'bank' ? ratio : give[resource] + 1;
+    if (gameState.myResources[resource] < amount) {
+      setError(mode === 'bank' ? `This trade needs ${ratio} ${name}.` : `All your ${name} is already in the offer.`);
+      return;
+    }
+
+    setError('');
+    setGive((previous) => ({ ...(mode === 'bank' ? EMPTY_RESOURCES() : previous), [resource]: amount }));
+  }, [gameState, mode, want, give, sending]);
+
+  useEffect(() => {
+    if (!handPick) return;
+    addGive(handPick.resource);
+    onHandPickConsumed();
+  }, [handPick, addGive, onHandPickConsumed]);
+
+  if (!gameState) return null;
+
+  const { availableTradeResources, myResources, bank, legalActions } = gameState;
+  const opponents = gameState.players.filter((player) => player.id !== gameState.myPlayerId && (player.isBot || player.connected));
+  const chosen = targets === null ? opponents : opponents.filter((player) => targets.includes(player.id));
+  const giveTypes = RESOURCES.filter((resource) => give[resource] > 0);
+  const wantTypes = RESOURCES.filter((resource) => want[resource] > 0);
+  const isBank = mode === 'bank';
+  const currentCounter = counter && gameState.activeTrades.find((trade) => trade.id === counter.id);
+  const canTrade = counter
+    ? currentCounter?.status === 'open' && currentCounter.responses[gameState.myPlayerId ?? ''] === 'pending'
+    : legalActions.canTrade;
+
+  function resourceUnavailable(resource: ResourceType) {
+    return isBank ? bank[resource] < 1 : !availableTradeResources.includes(resource);
+  }
+
+  const missing = wantTypes.some(resourceUnavailable);
+  const canSubmit = Boolean(canTrade) && !missing && canAfford(myResources, give) &&
+    giveTypes.length > 0 && wantTypes.length > 0 &&
+    (isBank ? giveTypes.length === 1 && wantTypes.length === 1 && giveTypes[0] !== wantTypes[0] : chosen.length > 0);
+  const feedback = error || (missing ? 'A requested resource is no longer available.' :
+    !canAfford(myResources, give) ? 'Your hand changed. Remove the cards you can no longer offer.' :
+    !canTrade ? 'This trade is no longer available.' : '');
+
+  function switchMode(next: typeof mode) {
+    if (next === mode) return;
+    setMode(next);
+    setGive(EMPTY_RESOURCES());
+    setWant(EMPTY_RESOURCES());
+    setError('');
+  }
+
+  function addRequest(resource: ResourceType) {
+    setError('');
+    setWant((previous) => ({
+      ...(isBank ? EMPTY_RESOURCES() : previous),
+      [resource]: isBank ? 1 : previous[resource] + 1,
+    }));
+  }
+
+  function removeResource(side: 'give' | 'receive', resource: ResourceType) {
+    setError('');
+    const update = side === 'give' ? setGive : setWant;
+    update((previous) => ({ ...previous, [resource]: isBank ? 0 : Math.max(0, previous[resource] - 1) }));
+  }
+
+  async function submit() {
+    if (!canSubmit || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      const result = isBank
+        ? await bankTrade(giveTypes[0], give[giveTypes[0]], wantTypes[0])
+        : await createTradeOffer(give, want, targets === null ? null : chosen.map(({ id }) => id), counter?.id);
+      if (result.ok) setActiveModal('none');
+      else setError(result.error ?? 'The trade could not be completed.');
+    } catch {
+      setError('The server did not confirm the trade. Check Activity before retrying.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="game-trade-overlay">
+      <div className="game-trade-panel" role="dialog" aria-labelledby="trade-heading" aria-busy={sending}>
+        <header className="game-trade-header">
+          <h2 id="trade-heading"><ArrowRightLeft size={19} aria-hidden="true" />{counter ? 'Counteroffer' : 'Trade cards'}</h2>
+          <button type="button" disabled={sending} onClick={() => setActiveModal('none')} aria-label="Close trade modal">
+            <X size={20} />
+          </button>
+        </header>
+
+        <fieldset className="game-trade-body" disabled={sending}>
+          {!counter && (
+            <div className="game-trade-tabs" role="group" aria-label="Trade with">
+              <button type="button" className="game-trade-tab" disabled={sending} aria-pressed={!isBank} onClick={() => switchMode('players')}>
+                <Users size={17} aria-hidden="true" /> Players
+              </button>
+              <button type="button" className="game-trade-tab" disabled={sending} aria-pressed={isBank} onClick={() => switchMode('bank')}>
+                <Landmark size={17} aria-hidden="true" /> Bank and ports
+              </button>
+            </div>
+          )}
+
+          <div className="game-trade-palette" role="group" aria-label="Request a resource">
+            {RESOURCES.map((resource) => {
+              const unavailable = resourceUnavailable(resource);
+              const offered = give[resource] > 0;
+              const label = RESOURCE_META[resource].label;
+              const hint = offered ? 'In your offer'
+                : unavailable ? (isBank ? 'Out of stock' : 'None with others') : isBank && !gameState.settings.hideBankCards ? `${bank[resource]} in bank` : undefined;
+              return (
+                <div key={resource} title={hint}>
+                  <ResourceCard type={resource} size="sm" count={want[resource] || undefined}
+                    disabled={!canTrade || sending || unavailable || offered || (isBank ? want[resource] > 0 : want[resource] >= 12)}
+                    buttonLabel={`Request ${label}${hint ? `, ${hint}` : ''}`}
+                    onClick={() => addRequest(resource)} />
+                  {hint && <small>{hint}</small>}
+                </div>
+              );
+            })}
+          </div>
+
+          <SelectedCards cards={want} side="receive" onRemove={(resource) => removeResource('receive', resource)} />
+          <SelectedCards cards={give} side="give" onRemove={(resource) => removeResource('give', resource)} />
+          {isBank ? (
+            <p className="game-trade-summary">
+              {giveTypes.length ? `${legalActions.tradeRatios[giveTypes[0]]}:1 for ${RESOURCE_META[giveTypes[0]].label.toLowerCase()}`
+                : 'Pick a card from your hand to see its bank or port rate.'}
+            </p>
+          ) : (
+            <details className="game-trade-targets">
+              <summary>{counter ? `To ${opponents.find((player) => player.id === counter.fromPlayerId)?.name ?? 'original proposer'}`
+                : targets === null ? 'Offer to everyone' : `Offer to ${chosen.length} ${chosen.length === 1 ? 'player' : 'players'}`}</summary>
+              <div className="game-trade-target-list">
+                {opponents.map((player) => (
+                  <label key={player.id}>
+                    <span style={{ background: PLAYER_COLOR_HEX[player.color].fill }} aria-hidden="true" />
+                    {player.name}
+                    <input type="checkbox" disabled={Boolean(counter) || sending}
+                      checked={targets === null || targets.includes(player.id)}
+                      onChange={() => {
+                        const selected = chosen.map(({ id }) => id);
+                        const next = selected.includes(player.id)
+                          ? selected.filter((id) => id !== player.id) : [...selected, player.id];
+                        setTargets(next.length === opponents.length ? null : next);
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </details>
+          )}
+        </fieldset>
+
+        <footer className="game-trade-footer">
+          {feedback && <span className="game-trade-feedback" role="status">{feedback}</span>}
+          <button type="button" className="game-primary" disabled={!canSubmit || sending} onClick={submit}>
+            {sending ? 'Sending…' : isBank ? 'Make bank trade' : 'Send trade offer'}
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}

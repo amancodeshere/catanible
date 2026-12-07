@@ -323,6 +323,7 @@ export interface ClientGameState {
   players: PublicPlayerState[];
   myPlayerId: string | null;
   myResources: ResourceMap;
+  availableTradeResources: ResourceType[];
   myDevCards: DevCardInstance[];
   myHiddenVP: number;
   phase: GamePhase;
@@ -373,6 +374,11 @@ export interface LeaderboardEntry {
   wins: number;
   totalVP: number;
   elo: number;
+}
+
+export interface GameActionResult {
+  ok: boolean;
+  error?: string;
 }
 
 export interface ClientToServerEvents {
@@ -430,13 +436,16 @@ export interface ClientToServerEvents {
   'game:playDevCard': (payload: { cardId: string }) => void;
   'game:selectYearOfPlenty': (payload: { resources: [ResourceType, ResourceType] }) => void;
   'game:selectMonopoly': (payload: { resource: ResourceType }) => void;
-  'game:bankTrade': (payload: { give: ResourceType; giveAmount: number; receive: ResourceType }) => void;
+  'game:bankTrade': (
+    payload: { give: ResourceType; giveAmount: number; receive: ResourceType },
+    reply: (result: GameActionResult) => void
+  ) => void;
   'game:createTradeOffer': (payload: {
     give: ResourceMap;
     want: ResourceMap;
     targetPlayerIds: string[] | null;
     counterOfId?: string;
-  }) => void;
+  }, reply: (result: GameActionResult) => void) => void;
   'game:respondTrade': (payload: { tradeId: string; response: 'accepted' | 'declined' }) => void;
   'game:confirmTrade': (payload: { tradeId: string; acceptedByPlayerId: string }) => void;
   'game:cancelTrade': (payload: { tradeId: string }) => void;

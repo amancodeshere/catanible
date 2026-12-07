@@ -176,18 +176,26 @@ export interface BuildingsLayerProps {
 function Structure({ x, y, color, city }: { x: number; y: number; color: PlayerColor; city: boolean }) {
   const palette = PLAYER_COLOR_HEX[color];
   return (
-    <g transform={`translate(${x} ${y})`} pointerEvents="none" strokeLinejoin="round">
-      <ellipse cy="12" rx={city ? 22 : 16} ry="5" fill="#1a2422" opacity=".35" />
-      {city && <>
-        <path d="M-22 10v-12l8-8 11 5 4 15-8 6Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="2.5" />
-        <path d="m-22-2 8-8 11 5-7 9Z" fill={palette.light} stroke={palette.stroke} strokeWidth="1.6" />
-      </>}
-      <path d="M-14 7v-14L0-23 16-15 20-4v13L8 17Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="3" />
-      <path d="M8 17V1l12-5V9Z" fill={palette.stroke} opacity=".68" />
-      <path d="M-14-7 0-23 16-15 20-4 8 2Z" fill={palette.light} stroke={palette.stroke} strokeWidth="2" />
-      <path d="M0-23 8 2" stroke={palette.stroke} strokeWidth="1.6" />
-      <path d="M-7 10V4q3-4 6 0v8Z" fill={palette.stroke} />
-      {city && <path d="M2 6h3v5H2M11 6l5-2v5l-5 2Z" fill={palette.light} />}
+    <g transform={`translate(${x} ${y})`} data-structure={city ? 'city' : 'settlement'} pointerEvents="none" strokeLinejoin="round">
+      <ellipse cy="13" rx={city ? 24 : 16} ry="5" fill="#1a2422" opacity=".35" />
+      {city ? (
+        <>
+          <path d="M-22-8-8-21H12L25-11V8L12 19H-17L-22 14Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="3" />
+          <path d="M-22-8-8-21H12L25-11 12-1H-17Z" fill={palette.light} stroke={palette.stroke} strokeWidth="2" />
+          <path d="M-17-1H12V19H-17ZM12-1l13-10V8l-13 11" fill={palette.stroke} opacity=".42" />
+          <path d="M-7 19v-8a5 5 0 0 1 10 0v8Z" fill={palette.stroke} />
+          <path d="M-13 5h4v3h-4ZM5 5h4v3H5ZM16 3l5-4v5l-5 4Z" fill={palette.light} />
+          <path d="M-15-11-7-17H9l7 5-7 5H-9Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="1.2" />
+        </>
+      ) : (
+        <>
+          <path d="M-14 7v-14L0-23 16-15 20-4v13L8 17Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="3" />
+          <path d="M8 17V1l12-5V9Z" fill={palette.stroke} opacity=".68" />
+          <path d="M-14-7 0-23 16-15 20-4 8 2Z" fill={palette.light} stroke={palette.stroke} strokeWidth="2" />
+          <path d="M0-23 8 2" stroke={palette.stroke} strokeWidth="1.6" />
+          <path d="M-7 10V4q3-4 6 0v8Z" fill={palette.stroke} />
+        </>
+      )}
     </g>
   );
 }
@@ -227,10 +235,12 @@ export const BuildingsLayer: React.FC<BuildingsLayerProps> = ({
           <g
             key={vertex.id}
             {...(isLegalCityUpgrade ? boardTarget('Upgrade settlement to city', (touch) => onClickVertex(vertex.id, touch)) : undefined)}
-            className={isLegalCityUpgrade ? 'board-placement-target' : undefined}
+            className={isLegalCityUpgrade ? 'board-placement-target board-city-upgrade' : undefined}
             data-selected={vertex.id === selectedVertexId}
           >
-            <Structure x={vertex.x} y={vertex.y} color={color} city={vertex.building.type === 'city'} />
+            <g className="board-building-piece">
+              <Structure x={vertex.x} y={vertex.y} color={color} city={vertex.building.type === 'city'} />
+            </g>
 
             {isLegalCityUpgrade && (
               <>

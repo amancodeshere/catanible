@@ -35,6 +35,7 @@ export interface ResourceCardProps {
   onClick?: () => void;
   disabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
+  buttonLabel?: string;
 }
 
 const CARD_SIZE_CLASSES: Record<'sm' | 'md' | 'lg', { box: string; icon: number; label: string; badge: string }> = {
@@ -50,6 +51,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
   onClick,
   disabled = false,
   size = 'md',
+  buttonLabel,
 }) => {
   const meta = RESOURCE_META[type];
   const dims = CARD_SIZE_CLASSES[size];
@@ -102,7 +104,8 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
         onClick={onClick}
         disabled={disabled}
         className="rounded-xl"
-        aria-label={`${meta.label}${count !== undefined ? ` (${count})` : ''}`}
+        title={buttonLabel}
+        aria-label={buttonLabel ?? `${meta.label}${count !== undefined ? ` (${count})` : ''}`}
       >
         {content}
       </button>

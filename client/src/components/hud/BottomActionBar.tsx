@@ -7,6 +7,7 @@ import {
   type DevCardInstance,
   type DevCardType,
   type ResourceMap,
+  type ResourceType,
 } from '@catanible/shared';
 import { ArrowLeftRight, Dices, Hourglass, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
@@ -30,12 +31,16 @@ const DEV_CARD_ORDER: DevCardType[] = [
   'victoryPoint',
 ];
 
-export function BottomActionBar({ rollId }: { rollId?: string }) {
+export function BottomActionBar({ rollId, onTradeCard }: {
+  rollId?: string;
+  onTradeCard: (resource: ResourceType) => void;
+}) {
   const gameState = useGameStore((s) => s.gameState);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const buildMode = useGameStore((s) => s.buildMode);
   const setBuildMode = useGameStore((s) => s.setBuildMode);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
+  const trading = useGameStore((s) => s.activeModal === 'trade');
   const rollDice = useGameStore((s) => s.rollDice);
   const endTurn = useGameStore((s) => s.endTurn);
   const buyDevCard = useGameStore((s) => s.buyDevCard);
@@ -95,7 +100,7 @@ export function BottomActionBar({ rollId }: { rollId?: string }) {
 
   return (
     <footer className="game-dock">
-      <div className="game-hand" role="group" aria-label={`Your hand, ${totalResources} resources`}>
+      <div className="game-hand" data-trading={trading} role="group" aria-label={`Your hand, ${totalResources} resources`}>
         {heldResources.length === 0 ? <span className="game-empty-hand">No resource cards</span> : (
           <div className="game-resource-row">
             {heldResources.map((res) => {
@@ -103,7 +108,13 @@ export function BottomActionBar({ rollId }: { rollId?: string }) {
                 event.playerId === myPlayerId && event.resource === res ? sum + event.amount : sum, 0);
               return (
                 <div className="game-resource-slot" data-stack={Math.min(myResources[res], 3)} key={res}>
-                  <ResourceCard type={res} count={myResources[res]} size="md" />
+                  <ResourceCard
+                    type={res}
+                    count={myResources[res]}
+                    size="md"
+                    onClick={canTrade || trading ? () => onTradeCard(res) : undefined}
+                    buttonLabel={`${trading ? 'Offer' : 'Trade'} ${RESOURCE_META[res].label} (${myResources[res]} in hand)`}
+                  />
                   {gain > 0 && <span key={rollId} className="game-resource-gain" aria-hidden="true">+{gain}</span>}
                 </div>
               );
@@ -162,7 +173,7 @@ export function BottomActionBar({ rollId }: { rollId?: string }) {
 
       </div>
 
-      <div className="game-controls">
+      <div className="game-controls" inert={trading}>
         <TurnStatus />
         <div className="game-action-row" role="group" aria-label="Turn actions">
             <button type="button" className="game-tool" disabled={!canTrade}

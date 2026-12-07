@@ -852,23 +852,92 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     expect(state.players[1].resources.lumber).toBe(1);
     expect(state.players[1].resources.brick).toBe(1);
 
-    // Create and cancel a counter-offer
-    state = applyAction(state, {
+    const newOffer = applyAction(state, {
       type: 'CREATE_TRADE_OFFER',
       playerId: 'p1',
-      give: { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 },
-      want: { lumber: 0, brick: 1, wool: 0, grain: 0, ore: 0 },
+      give: { ...EMPTY_RESOURCES(), lumber: 1 },
+      want: { ...EMPTY_RESOURCES(), brick: 1 },
       targetPlayerIds: ['p2'],
-      counterOfId: tradeId,
-    }).state;
-    const counterId = state.activeTrades[1].id;
-    expect(state.activeTrades[1].counterOfId).toBe(tradeId);
-    state = applyAction(state, {
+    });
+    expect(newOffer.error).toBeUndefined();
+    const originalId = newOffer.state.activeTrades[1].id;
+    const counter = applyAction(newOffer.state, {
+      type: 'CREATE_TRADE_OFFER',
+      playerId: 'p2',
+      give: { ...EMPTY_RESOURCES(), brick: 1 },
+      want: { ...EMPTY_RESOURCES(), lumber: 1 },
+      targetPlayerIds: ['p1'],
+      counterOfId: originalId,
+    });
+    expect(counter.error).toBeUndefined();
+    expect(counter.state.activeTrades[1].status).toBe('cancelled');
+    const counterOffer = counter.state.activeTrades[2];
+    expect(counterOffer.counterOfId).toBe(originalId);
+    expect(counterOffer.targetPlayerIds).toEqual(['p1']);
+
+    const cancelled = applyAction(counter.state, {
       type: 'CANCEL_TRADE',
+      playerId: 'p2',
+      tradeId: counterOffer.id,
+    });
+    expect(cancelled.state.activeTrades[2].status).toBe('cancelled');
+  });
+
+  it('only publishes resource availability and rejects an unavailable request', () => {
+    const state = completeSetup(createInitialGameState('g1', 'ABCD', makeRoomPlayers(4), makeSettings()));
+    state.phase = 'MAIN';
+    for (const player of state.players) player.resources = EMPTY_RESOURCES();
+    Object.assign(state.players[0].resources, { lumber: 2, ore: 1 });
+    state.players[1].resources.brick = 3;
+    state.players[2].connected = false;
+    state.players[2].resources.ore = 2;
+
+    expect(toClientGameState(state, 'p1').availableTradeResources).toEqual(['brick']);
+    const unavailable = applyAction(state, {
+      type: 'CREATE_TRADE_OFFER',
       playerId: 'p1',
-      tradeId: counterId,
-    }).state;
-    expect(state.activeTrades[1].status).toBe('cancelled');
+      give: { ...EMPTY_RESOURCES(), lumber: 1 },
+      want: { ...EMPTY_RESOURCES(), ore: 1 },
+      targetPlayerIds: null,
+    });
+    expect(unavailable.error).toMatch(/No other/);
+    expect(unavailable.state.activeTrades).toHaveLength(0);
+
+    state.players[1].resources.ore = 1;
+    expect(toClientGameState(state, 'p1').availableTradeResources).toEqual(['brick', 'ore']);
+  });
+
+  it('auto-declines recipients with insufficient cards and closes previously accepted offers when stock changes', () => {
+    let state = completeSetup(createInitialGameState('g1', 'ABCD', makeRoomPlayers(4), makeSettings()));
+    state.phase = 'MAIN';
+    for (const player of state.players) player.resources = EMPTY_RESOURCES();
+    state.players[0].resources.lumber = 3;
+    state.players[1].resources.brick = 1;
+    state.players[2].resources.brick = 3;
+    const offer = {
+      type: 'CREATE_TRADE_OFFER' as const,
+      playerId: 'p1',
+      give: { ...EMPTY_RESOURCES(), lumber: 1 },
+      want: { ...EMPTY_RESOURCES(), brick: 2 },
+      targetPlayerIds: null,
+    };
+
+    state = applyAction(state, offer).state;
+    state = applyAction(state, offer).state;
+    const [first, second] = state.activeTrades;
+    expect(first.responses).toEqual({ p2: 'declined', p3: 'pending', p4: 'declined' });
+    for (const trade of [first, second]) {
+      state = applyAction(state, { type: 'RESPOND_TRADE', playerId: 'p3', tradeId: trade.id, response: 'accepted' }).state;
+    }
+    const completed = applyAction(state, { type: 'CONFIRM_TRADE', playerId: 'p1', tradeId: second.id, acceptedByPlayerId: 'p3' });
+    expect(completed.error).toBeUndefined();
+    expect(completed.state.activeTrades[1].status).toBe('completed');
+    expect(completed.state.activeTrades[0].status).toBe('cancelled');
+    expect(completed.state.activeTrades[0].responses.p3).toBe('declined');
+    expect(completed.state.logs.at(-1)?.message).toMatch(/no recipient/i);
+
+    const tooLarge = applyAction(completed.state, { ...offer, want: { ...EMPTY_RESOURCES(), brick: 2 } });
+    expect(tooLarge.state.activeTrades.at(-1)?.status).toBe('cancelled');
   });
 
   it('END_TURN advances turnNumber, resets playedDevCardThisTurn, and cancels open trades', () => {
@@ -878,6 +947,7 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     state = applyAction(state, { type: 'ROLL_DICE', playerId: 'p1', forcedDice: [2, 3] }).state;
     state.playedDevCardThisTurn = true;
     state.players[0].resources = { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 };
+    state.players[1].resources.brick = 1;
     state = applyAction(state, {
       type: 'CREATE_TRADE_OFFER',
       playerId: 'p1',

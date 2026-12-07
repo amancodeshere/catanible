@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PanelRight, X } from 'lucide-react';
-import { BUILD_COSTS, RESOURCES, type ResourceMap } from '@catanible/shared';
+import { BUILD_COSTS, RESOURCES, type ResourceMap, type ResourceType } from '@catanible/shared';
 import { useGameStore } from '../store/gameStore';
 import { HexBoard } from '../components/board/HexBoard';
 import { TopBar } from '../components/hud/TopBar';
@@ -39,6 +39,7 @@ export const GamePage: React.FC = () => {
   const endTurn = useGameStore((s) => s.endTurn);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [handPick, setHandPick] = useState<{ resource: ResourceType } | null>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const isMyTurn = Boolean(gameState && gameState.activePlayerId === myPlayerId);
 
@@ -239,8 +240,14 @@ export const GamePage: React.FC = () => {
         </aside>
       </div>
 
-      <BottomActionBar rollId={rollId} />
-      {activeModal === 'trade' && <TradeModal />}
+      <BottomActionBar rollId={rollId} onTradeCard={(resource) => {
+        if (activeModal !== 'trade') {
+          setBuildMode('none');
+          setActiveModal('trade');
+        }
+        setHandPick({ resource });
+      }} />
+      {activeModal === 'trade' && <TradeModal handPick={handPick} onHandPickConsumed={() => setHandPick(null)} />}
 
       {/* Conditional Phase Modals */}
       {showDiscardModal && <DiscardModal />}

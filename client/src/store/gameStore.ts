@@ -5,6 +5,7 @@ import {
   type ChatMessage,
   type ClientGameState,
   type GameSettings,
+  type GameActionResult,
   type MapType,
   type PlayerColor,
   type ResourceMap,
@@ -151,13 +152,13 @@ export interface GameStoreState {
   playDevCard: (cardId: string) => void;
   selectYearOfPlenty: (resources: [ResourceType, ResourceType]) => void;
   selectMonopoly: (resource: ResourceType) => void;
-  bankTrade: (give: ResourceType, giveAmount: number, receive: ResourceType) => void;
+  bankTrade: (give: ResourceType, giveAmount: number, receive: ResourceType) => Promise<GameActionResult>;
   createTradeOffer: (
     give: ResourceMap,
     want: ResourceMap,
     targetPlayerIds: string[] | null,
     counterOfId?: string
-  ) => void;
+  ) => Promise<GameActionResult>;
   respondTrade: (tradeId: string, response: 'accepted' | 'declined') => void;
   confirmTrade: (tradeId: string, acceptedByPlayerId: string) => void;
   cancelTrade: (tradeId: string) => void;
@@ -584,18 +585,17 @@ export const useGameStore = create<GameStoreState>()((set, get) => ({
 
   bankTrade: (give, giveAmount, receive) => {
     soundEngine.playClick();
-    getSocket().emit('game:bankTrade', { give, giveAmount, receive });
+    return getSocket().timeout(5000).emitWithAck('game:bankTrade', { give, giveAmount, receive });
   },
 
   createTradeOffer: (give, want, targetPlayerIds, counterOfId) => {
     soundEngine.playClick();
-    getSocket().emit('game:createTradeOffer', {
+    return getSocket().timeout(5000).emitWithAck('game:createTradeOffer', {
       give,
       want,
       targetPlayerIds,
       counterOfId,
     });
-    set({ activeModal: 'none', counterOfferTarget: null });
   },
 
   respondTrade: (tradeId, response) => {
