@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { Clock, Dices } from 'lucide-react';
 import { PLAYER_COLOR_HEX, type ClientGameState } from '@catanible/shared';
 import { useGameStore } from '../../store/gameStore';
 import { DiceDisplay } from './DiceDisplay';
@@ -97,6 +97,7 @@ export function TurnStatus() {
   const gameState = useGameStore((s) => s.gameState);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const buildMode = useGameStore((s) => s.buildMode);
+  const rollDice = useGameStore((s) => s.rollDice);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   useEffect(() => {
@@ -119,21 +120,25 @@ export function TurnStatus() {
   if (!gameState) return null;
 
   const active = gameState.players.find((player) => player.id === gameState.activePlayerId);
+  const isMyTurn = gameState.phase !== 'GAME_OVER' && active?.id === myPlayerId;
+  const canRoll = isMyTurn && gameState.legalActions.canRoll;
   const prompt = getPhasePrompt(gameState, myPlayerId, buildMode);
   const clock = secondsLeft === null ? null
     : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`;
 
   return (
-    <div className="game-turn-status" data-attention={prompt.highlight === 'action'}>
-      <div className="game-turn-copy" role="status">
+    <div className="game-turn-status" data-local={isMyTurn} data-attention={prompt.highlight === 'action'}>
+      <div className="game-turn-copy">
         <strong>
           <span className="game-turn-color" style={{ background: active ? PLAYER_COLOR_HEX[active.color].fill : undefined }} />
           {gameState.phase === 'GAME_OVER' ? 'Match finished' : active?.id === myPlayerId ? 'Your turn' : `${active?.name ?? 'Player'}’s turn`}
         </strong>
-        <span>{prompt.text}</span>
+        <span>{canRoll && secondsLeft !== null ? `Auto-roll in ${secondsLeft}s` : prompt.text}</span>
       </div>
-      <DiceDisplay />
-      {clock !== null && (
+      {canRoll
+        ? <button type="button" className="game-roll-button" onClick={rollDice}><Dices size={24} aria-hidden="true" /> Roll dice</button>
+        : <DiceDisplay />}
+      {!canRoll && clock !== null && (
         <span className="game-clock" data-urgent={secondsLeft! <= 10} aria-label={`${secondsLeft} seconds remaining`}>
           <Clock size={14} aria-hidden="true" /> {clock}
         </span>

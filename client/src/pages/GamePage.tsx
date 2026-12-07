@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PanelRight, X } from 'lucide-react';
-import { BUILD_COSTS, RESOURCES, type ResourceMap, type ResourceType } from '@catanible/shared';
+import { BUILD_COSTS, RESOURCES, type ClientGameState, type ResourceMap, type ResourceType } from '@catanible/shared';
 import { useGameStore } from '../store/gameStore';
 import { HexBoard } from '../components/board/HexBoard';
 import { TopBar } from '../components/hud/TopBar';
@@ -8,6 +8,9 @@ import { PlayerCardsPanel } from '../components/hud/PlayerCardsPanel';
 import { BankPanel } from '../components/hud/BankPanel';
 import { GameLogChat } from '../components/hud/GameLogChat';
 import { BottomActionBar } from '../components/hud/BottomActionBar';
+import { BoardNotice } from '../components/hud/BoardNotice';
+import { TradeOffers } from '../components/hud/TradeOffers';
+import { tradePriority } from '../matchFeedback';
 import { TradeModal } from '../components/modals/TradeModal';
 import { DiscardModal } from '../components/modals/DiscardModal';
 import { StealModal } from '../components/modals/StealModal';
@@ -39,8 +42,17 @@ export const GamePage: React.FC = () => {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [handPick, setHandPick] = useState<{ resource: ResourceType } | null>(null);
+  const [bankStart, setBankStart] = useState<{ receive?: ResourceType } | null>(null);
+  const [tradeView, setTradeView] = useState<{ listKey: string; selectedId: string | null } | null>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const isMyTurn = Boolean(gameState && gameState.activePlayerId === myPlayerId);
+
+  useEffect(() => {
+    if (activeModal !== 'trade') {
+      setBankStart(null);
+      setHandPick(null);
+    }
+  }, [activeModal]);
 
   const handleClickVertex = useCallback(
     (vertexId: string) => {
@@ -120,8 +132,9 @@ export const GamePage: React.FC = () => {
 
       if (activeModal !== 'none') return;
 
-      if (e.code === 'Space' && !target?.closest('button, a, [role="button"]')) {
+      if (e.code === 'Space' && !target?.closest('button, a, [role="button"], .game-feed-scroll')) {
         e.preventDefault();
+        if (e.repeat) return;
         if (isMyTurn && phase === 'PRE_ROLL' && legalActions.canRoll) {
           rollDice();
         } else if (isMyTurn && phase === 'MAIN' && buildMode === 'none' && legalActions.canEndTurn) {
@@ -189,8 +202,21 @@ export const GamePage: React.FC = () => {
   }
 
   const me = gameState.players.find((p) => p.id === myPlayerId);
-  const rollId = gameState.lastDice ? [...gameState.logs].reverse().find((entry) => entry.type === 'roll')?.id : undefined;
-  const openTrades = gameState.activeTrades.filter((trade) => trade.status === 'open');
+  const lastRoll = gameState.lastDice ? [...gameState.logs].reverse().find((entry) => entry.type === 'roll') : undefined;
+  const rollId = lastRoll?.id;
+  const priorityForMe = (offer: ClientGameState['activeTrades'][number]) => myPlayerId ? tradePriority(offer, myPlayerId) : 0;
+  const openTrades = gameState.phase === 'MAIN' ? gameState.activeTrades
+    .filter((trade) => priorityForMe(trade) > 0)
+    .sort((left, right) => priorityForMe(right) - priorityForMe(left) || right.createdAt - left.createdAt) : [];
+  const firstOffer = openTrades[0];
+  const offerListKey = firstOffer ? `${gameState.gameId}:${firstOffer.id}:${priorityForMe(firstOffer)}` : '';
+  const currentTradeView = tradeView?.listKey === offerListKey ? tradeView : null;
+  const selectedOffer = currentTradeView?.selectedId === null ? null
+    : openTrades.find(({ id }) => id === currentTradeView?.selectedId) ?? firstOffer ?? null;
+  const tradePrompt = firstOffer && priorityForMe(firstOffer) >= 2
+    ? priorityForMe(firstOffer) === 3 ? 'A player accepted your trade. Confirm to complete it.'
+      : `Trade offer from ${gameState.players.find(({ id }) => id === firstOffer.fromPlayerId)?.name ?? 'a player'}.`
+    : '';
   const showDiscardModal =
     gameState.phase === 'DISCARD' && Boolean(me && me.mustDiscardCount > 0 && !me.hasDiscarded);
   const showStealModal = isMyTurn && gameState.phase === 'STEAL';
@@ -219,6 +245,13 @@ export const GamePage: React.FC = () => {
             onClickEdge={handleClickEdge}
             onClickHex={handleClickHex}
           />
+          <BoardNotice game={gameState} lastRoll={lastRoll} />
+          <span className="sr-only" role="status" aria-atomic="true">{tradePrompt}</span>
+          {activeModal === 'none' && (
+            <TradeOffers offers={openTrades} selected={selectedOffer}
+              onSelect={(id) => setTradeView({ listKey: offerListKey, selectedId: id })}
+              onClose={() => setTradeView({ listKey: offerListKey, selectedId: null })} />
+          )}
 
           <button ref={sidebarToggle} type="button" className="game-sidebar-toggle"
             aria-expanded={sidebarOpen} aria-controls="game-sidebar"
@@ -232,8 +265,14 @@ export const GamePage: React.FC = () => {
         </main>
 
         <aside id="game-sidebar" className="game-sidebar" data-open={sidebarOpen} aria-label="Players and activity">
-          <GameLogChat sidebarOpen={sidebarOpen} openTrades={openTrades} />
-          <BankPanel />
+          <GameLogChat sidebarOpen={sidebarOpen} tradeCount={openTrades.length}
+            onShowTrades={() => { setTradeView(null); setSidebarOpen(false); }} />
+          <BankPanel onTrade={(receive) => {
+            setSidebarOpen(false);
+            setBuildMode('none');
+            setBankStart({ receive });
+            setActiveModal('trade');
+          }} />
           <PlayerCardsPanel />
         </aside>
       </div>
@@ -245,7 +284,7 @@ export const GamePage: React.FC = () => {
         }
         setHandPick({ resource });
       }} />
-      {activeModal === 'trade' && <TradeModal handPick={handPick} onHandPickConsumed={() => setHandPick(null)} />}
+      {activeModal === 'trade' && <TradeModal handPick={handPick} bankStart={bankStart} onHandPickConsumed={() => setHandPick(null)} />}
 
       {/* Conditional Phase Modals */}
       {showDiscardModal && <DiscardModal />}

@@ -16,6 +16,7 @@ import {
 } from '@catanible/shared';
 import { getSocket } from '../socket/socketClient';
 import { soundEngine } from '../audio/soundEngine';
+import { localTurnKey, tradePriority } from '../matchFeedback';
 
 const STORAGE_NAME_KEY = 'catanible_name';
 const STORAGE_AVATAR_KEY = 'catanible_avatar';
@@ -258,62 +259,45 @@ export const useGameStore = create<GameStoreState>()((set, get) => ({
     socket.on('game:state', (next) => {
       const prev = get().gameState;
 
-      if (!prev && next.phase !== 'GAME_OVER') {
-        soundEngine.playTurnStart();
-      } else if (prev) {
-        const diceChanged =
-          next.lastDice !== null &&
-          (prev.lastDice === null ||
-            prev.lastDice[0] !== next.lastDice[0] ||
-            prev.lastDice[1] !== next.lastDice[1] ||
-            prev.stats.totalRolls !== next.stats.totalRolls);
+      const before = prev?.gameId === next.gameId ? prev : null;
+      const turn = localTurnKey(next);
+      if (turn && (!before || turn !== localTurnKey(before))) soundEngine.playTurnStart();
 
+      if (before) {
+        const diceChanged = next.lastDice !== null && next.stats.totalRolls > before.stats.totalRolls;
         if (diceChanged && next.lastDice) {
           soundEngine.playDiceRoll();
-          const sum = next.lastDice[0] + next.lastDice[1];
-          if (sum === 7) {
-            soundEngine.playRobber();
-          } else if (next.lastRollEvents.some((ev) => ev.playerId === next.myPlayerId)) {
-            soundEngine.playResourceGain();
+          if (next.lastDice[0] + next.lastDice[1] === 7) {
+            soundEngine.playRobber(0.36);
+          } else if (next.lastRollEvents.some((event) => event.playerId === next.myPlayerId)) {
+            soundEngine.playResourceGain(0.36);
           }
         }
 
-        if (
-          prev.activePlayerId !== next.activePlayerId &&
-          next.activePlayerId === next.myPlayerId &&
-          next.phase !== 'GAME_OVER'
-        ) {
-          soundEngine.playTurnStart();
+        const lastSeen = before.logs.at(-1)?.id;
+        const lastSeenIndex = next.logs.findIndex((entry) => entry.id === lastSeen);
+        const newLogs = next.logs.slice(lastSeen && lastSeenIndex === -1 ? -1 : lastSeenIndex + 1);
+        const build = newLogs.find((entry) => entry.type === 'build');
+        if (build) soundEngine.playBuild(build.piece);
+        if (newLogs.some((entry) => entry.exchange &&
+          (entry.playerId === next.myPlayerId || entry.exchange.partnerId === next.myPlayerId))) {
+          soundEngine.playTradeSuccess();
         }
+        if (newLogs.some((entry) => entry.type === 'robber') && !diceChanged) soundEngine.playRobber();
 
-        if (next.logs.length > prev.logs.length) {
-          const newLogs = next.logs.slice(prev.logs.length);
-          if (newLogs.some((l) => l.type === 'build')) {
-            soundEngine.playBuild();
-          }
-          if (newLogs.some((l) => l.type === 'trade')) {
-            soundEngine.playTradeSuccess();
-          }
-          if (newLogs.some((l) => l.type === 'robber') && !diceChanged) {
-            soundEngine.playRobber();
-          }
-        }
+        if (before.phase !== 'GAME_OVER' && next.phase === 'GAME_OVER') soundEngine.playVictory();
+      }
 
-        const prevOpenIds = new Set(prev.activeTrades.map((t) => t.id));
-        const hasNewOfferForMe = next.activeTrades.some(
-          (t) =>
-            !prevOpenIds.has(t.id) &&
-            t.status === 'open' &&
-            t.fromPlayerId !== next.myPlayerId &&
-            (t.targetPlayerIds === null || (next.myPlayerId ? t.targetPlayerIds.includes(next.myPlayerId) : false))
-        );
-        if (hasNewOfferForMe) {
-          soundEngine.playTradeOffer();
-        }
-
-        if (prev.phase !== 'GAME_OVER' && next.phase === 'GAME_OVER') {
-          soundEngine.playVictory();
-        }
+      const playerId = next.myPlayerId;
+      if (next.phase === 'MAIN' && playerId) {
+        const previousOffers = before?.activeTrades ?? [];
+        const needsTradeResponse = next.activeTrades.some((offer) => {
+          const priority = tradePriority(offer, playerId);
+          if (priority < 2) return false;
+          const previous = previousOffers.find((trade) => trade.id === offer.id);
+          return !previous || tradePriority(previous, playerId) < priority;
+        });
+        if (needsTradeResponse) soundEngine.playTradeOffer();
       }
 
       const currentBuildMode = get().buildMode;

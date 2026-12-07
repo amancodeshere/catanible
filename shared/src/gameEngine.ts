@@ -604,11 +604,11 @@ function applyGameAction(
           'build',
           `${player.name} placed their 2nd settlement.`,
           player.id,
-          { resources: gained }
+          { resources: gained, piece: 'settlement' }
         );
         nextState.phase = 'SETUP_ROAD_2';
       } else {
-        addLog(nextState, 'build', `${player.name} placed their 1st settlement.`, player.id);
+        addLog(nextState, 'build', `${player.name} placed their 1st settlement.`, player.id, { piece: 'settlement' });
         nextState.phase = 'SETUP_ROAD_1';
       }
       return { state: nextState };
@@ -633,7 +633,7 @@ function applyGameAction(
       nextState.lastSetupSettlementVertexId = null;
       recalculateLongestRoad(nextState);
 
-      addLog(nextState, 'build', `${player.name} placed a setup road.`, player.id);
+      addLog(nextState, 'build', `${player.name} placed a setup road.`, player.id, { piece: 'road' });
 
       nextState.setupIndex += 1;
       if (nextState.setupIndex < nextState.setupOrder.length) {
@@ -909,7 +909,7 @@ function applyGameAction(
       player.piecesRemaining.roads -= 1;
 
       const lrChange = recalculateLongestRoad(nextState);
-      addLog(nextState, 'build', `${player.name} built a road.`, player.id);
+      addLog(nextState, 'build', `${player.name} built a road.`, player.id, { piece: 'road' });
 
       if (
         lrChange.newHolderId &&
@@ -962,7 +962,7 @@ function applyGameAction(
       player.visibleVP += 1;
 
       const lrChange = recalculateLongestRoad(nextState);
-      addLog(nextState, 'build', `${player.name} built a settlement.`, player.id);
+      addLog(nextState, 'build', `${player.name} built a settlement.`, player.id, { piece: 'settlement' });
       if (
         lrChange.newHolderId &&
         lrChange.newHolderId !== lrChange.previousHolderId
@@ -1002,7 +1002,7 @@ function applyGameAction(
       player.piecesRemaining.settlements += 1;
       player.visibleVP += 1;
 
-      addLog(nextState, 'build', `${player.name} upgraded to a city.`, player.id);
+      addLog(nextState, 'build', `${player.name} upgraded to a city.`, player.id, { piece: 'city' });
       checkWin(nextState);
       return { state: nextState };
     }
@@ -1213,7 +1213,8 @@ function applyGameAction(
         nextState,
         'trade',
         `${player.name} traded ${action.giveAmount} ${action.give} for ${receiveAmount} ${action.receive} with the bank.`,
-        player.id
+        player.id,
+        { exchange: { give: { [action.give]: action.giveAmount }, receive: { [action.receive]: receiveAmount } } }
       );
       return { state: nextState };
     }
@@ -1352,7 +1353,8 @@ function applyGameAction(
         nextState,
         'trade',
         `${player.name} completed a trade with ${partner.name}.`,
-        player.id
+        player.id,
+        { exchange: { give: trade.give, receive: trade.want, partnerId: partner.id } }
       );
       return { state: nextState };
     }

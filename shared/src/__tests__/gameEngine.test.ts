@@ -813,6 +813,7 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     expect(res.error).toBeUndefined();
     expect(res.state.players[0].resources.ore).toBe(0);
     expect(res.state.players[0].resources.grain).toBe(2);
+    expect(res.state.logs.at(-1)?.exchange).toEqual({ give: { ore: 4 }, receive: { grain: 2 } });
   });
 
   it('handles player trade offer, accept, confirm, counter-offer, and cancel', () => {
@@ -851,6 +852,11 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     expect(state.players[0].resources.brick).toBe(1);
     expect(state.players[1].resources.lumber).toBe(1);
     expect(state.players[1].resources.brick).toBe(1);
+    expect(state.logs.at(-1)?.exchange).toEqual({
+      give: state.activeTrades[0].give,
+      receive: state.activeTrades[0].want,
+      partnerId: 'p2',
+    });
 
     const newOffer = applyAction(state, {
       type: 'CREATE_TRADE_OFFER',

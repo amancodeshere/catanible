@@ -9,7 +9,7 @@ import {
   type ResourceMap,
   type ResourceType,
 } from '@catanible/shared';
-import { ArrowLeftRight, Dices, Hourglass, X } from 'lucide-react';
+import { ArrowLeftRight, Flag, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { DevCardIcon, PieceIcon, ResourceCard, ResourceIcon } from '../icons/ResourceIcons';
 import { TurnStatus } from './TurnStatus';
@@ -41,7 +41,6 @@ export function BottomActionBar({ rollId, onTradeCard }: {
   const setBuildMode = useGameStore((s) => s.setBuildMode);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const trading = useGameStore((s) => s.activeModal === 'trade');
-  const rollDice = useGameStore((s) => s.rollDice);
   const endTurn = useGameStore((s) => s.endTurn);
   const buyDevCard = useGameStore((s) => s.buyDevCard);
   const playDevCard = useGameStore((s) => s.playDevCard);
@@ -68,7 +67,6 @@ export function BottomActionBar({ rollId, onTradeCard }: {
   }
 
   const canTrade = isMyTurn && legalActions.canTrade;
-  const canRoll = isMyTurn && phase === 'PRE_ROLL' && legalActions.canRoll;
   const canEndTurn = isMyTurn && phase === 'MAIN' && legalActions.canEndTurn;
   const pieces = me?.piecesRemaining;
   const stock = {
@@ -95,8 +93,8 @@ export function BottomActionBar({ rollId, onTradeCard }: {
 
   const costItem = inspectedItem ?? buildMode;
   const isBuilding = buildMode !== 'none';
-  const turnLabel = isBuilding ? 'Cancel build' : canRoll ? 'Roll dice' : 'End turn';
-  const TurnIcon = isBuilding ? X : canRoll ? Dices : Hourglass;
+  const turnLabel = isBuilding ? 'Cancel build' : 'End turn';
+  const TurnIcon = isBuilding ? X : Flag;
 
   return (
     <footer className="game-dock">
@@ -216,11 +214,10 @@ export function BottomActionBar({ rollId, onTradeCard }: {
             className="game-tool"
             data-primary
             data-cancel={isBuilding}
-            disabled={!isBuilding && !canRoll && !canEndTurn}
+            disabled={!isBuilding && !canEndTurn}
             onClick={() => {
               setInspectedItem(null);
               if (isBuilding) setBuildMode('none');
-              else if (canRoll) rollDice();
               else if (canEndTurn) endTurn();
             }}
           >

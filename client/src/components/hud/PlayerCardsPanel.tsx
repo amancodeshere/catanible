@@ -1,5 +1,5 @@
 import { PLAYER_COLOR_HEX } from '@catanible/shared';
-import { Layers, Route, Shield, WifiOff } from 'lucide-react';
+import { Layers, Route, WifiOff } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { DevCardIcon } from '../icons/ResourceIcons';
 
@@ -41,8 +41,10 @@ export function PlayerCardsPanel() {
               <span className="game-player-card" data-kind="development" title="Development cards" aria-label={`Development cards: ${player.devCardCount}`}>
                 <DevCardIcon type="roadBuilding" size={22} /><strong>{player.devCardCount}</strong>
               </span>
-              <span data-award={player.hasLargestArmy} title="Played knights" aria-label={`Played knights: ${player.playedKnights}`}>
-                <Shield size={21} aria-hidden="true" />{player.playedKnights}
+              <span className="game-player-knights" data-award={player.hasLargestArmy} title="Knights played"
+                aria-label={`Knights played: ${player.playedKnights}`}>
+                <span><DevCardIcon type="knight" size={20} /><b>{player.playedKnights}</b></span>
+                <small>Knights</small>
               </span>
               <span data-award={player.hasLongestRoad} title="Longest road length" aria-label={`Longest road length: ${player.longestRoadLength}`}>
                 <Route size={21} aria-hidden="true" />{player.longestRoadLength}

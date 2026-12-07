@@ -209,6 +209,8 @@ export interface LogEntry {
   playerId?: string;
   message: string;
   resources?: Partial<ResourceMap>;
+  piece?: 'road' | 'settlement' | 'city';
+  exchange?: { give: Partial<ResourceMap>; receive: Partial<ResourceMap>; partnerId?: string };
   dice?: [number, number];
   production?: Record<string, ResourceMap>;
   blockedTerrain?: TerrainType;
