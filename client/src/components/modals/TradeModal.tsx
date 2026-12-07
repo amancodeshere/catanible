@@ -174,7 +174,7 @@ export function TradeModal({ handPick, bankStart, onHandPickConsumed }: TradeMod
   }
 
   return (
-    <div className="game-trade-overlay" data-bank={isBank}>
+    <div className="game-trade-overlay">
       <div className="game-trade-panel" data-bank={isBank} role="dialog" aria-labelledby="trade-heading" aria-busy={sending}>
         <header className="game-trade-header">
           <h2 id="trade-heading" ref={heading} tabIndex={-1}>
