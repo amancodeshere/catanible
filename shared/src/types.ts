@@ -27,7 +27,7 @@ export type PlayerColor =
   | 'purple'
   | 'pink';
 
-export type MapType = 'classic4p' | 'expanded56p' | 'duel1v1';
+export type MapType = keyof typeof import('./maps.js').MAPS;
 
 export type BoardLayout = 'balanced' | 'classic' | 'random';
 
@@ -90,6 +90,7 @@ export interface EdgeData {
   y2: number;
   hexIds: string[];
   adjacentEdgeIds: string[];
+  isCauseway?: true;
   road: { playerId: string } | null;
 }
 
@@ -209,6 +210,8 @@ export interface LogEntry {
   message: string;
   resources?: Partial<ResourceMap>;
   dice?: [number, number];
+  production?: Record<string, ResourceMap>;
+  blockedTerrain?: TerrainType;
 }
 
 export interface ChatMessage {

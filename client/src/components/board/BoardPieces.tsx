@@ -15,12 +15,32 @@ function buildPlayerColorMap(players: PublicPlayerState[]): Map<string, PlayerCo
   return map;
 }
 
+function boardTarget(label: string, activate: (touch?: boolean) => void) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: (event: React.MouseEvent<SVGGElement>) => {
+      const pointer = event.nativeEvent as PointerEvent;
+      activate(event.detail > 0 && (pointer.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches));
+    },
+    onKeyDown(event: React.KeyboardEvent<SVGGElement>) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activate();
+      }
+    },
+  };
+}
+
 export interface RoadsLayerProps {
   edges: Record<string, EdgeData>;
   players: PublicPlayerState[];
   legalRoadEdgeIds: string[];
   showLegalRoads: boolean;
-  onClickEdge: (edgeId: string) => void;
+  playerColor: PlayerColor;
+  selectedEdgeId?: string;
+  onClickEdge: (edgeId: string, touch?: boolean) => void;
 }
 
 export const RoadsLayer: React.FC<RoadsLayerProps> = ({
@@ -28,6 +48,8 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
   players,
   legalRoadEdgeIds,
   showLegalRoads,
+  playerColor,
+  selectedEdgeId,
   onClickEdge,
 }) => {
   const colorMap = React.useMemo(() => buildPlayerColorMap(players), [players]);
@@ -49,7 +71,7 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
         // Inset slightly from vertices so roads tuck cleanly under settlements
         const dx = edge.x2 - edge.x1;
         const dy = edge.y2 - edge.y1;
-        const inset = 0.14;
+        const inset = 0.10;
         const x1 = edge.x1 + dx * inset;
         const y1 = edge.y1 + dy * inset;
         const x2 = edge.x2 - dx * inset;
@@ -65,7 +87,7 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
               y2={y2 + 2}
               stroke="#000000"
               strokeOpacity="0.32"
-              strokeWidth="12"
+              strokeWidth="18"
               strokeLinecap="round"
             />
             {/* Outer stroke */}
@@ -75,7 +97,7 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
               x2={x2}
               y2={y2}
               stroke={palette.stroke}
-              strokeWidth="12"
+              strokeWidth="18"
               strokeLinecap="round"
             />
             {/* Main fill */}
@@ -85,7 +107,7 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
               x2={x2}
               y2={y2}
               stroke={palette.fill}
-              strokeWidth="8"
+              strokeWidth="13"
               strokeLinecap="round"
             />
             {/* Bevel highlight */}
@@ -95,8 +117,8 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
               x2={x2}
               y2={y2 - 1}
               stroke="#ffffff"
-              strokeOpacity="0.35"
-              strokeWidth="2"
+              strokeOpacity="0.58"
+              strokeWidth="3"
               strokeLinecap="round"
             />
           </g>
@@ -110,6 +132,8 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
           const dx = edge.x2 - edge.x1;
           const dy = edge.y2 - edge.y1;
           const inset = 0.16;
+          const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+          const length = Math.hypot(dx, dy);
           const x1 = edge.x1 + dx * inset;
           const y1 = edge.y1 + dy * inset;
           const x2 = edge.x2 - dx * inset;
@@ -118,42 +142,18 @@ export const RoadsLayer: React.FC<RoadsLayerProps> = ({
           return (
             <g
               key={`legal-${edge.id}`}
-              onClick={() => onClickEdge(edge.id)}
-              className="cursor-pointer group"
+              {...boardTarget(edge.isCauseway ? 'Place road across causeway' : 'Place road', (touch) => onClickEdge(edge.id, touch))}
+              className="board-placement-target"
+              data-selected={edge.id === selectedEdgeId}
             >
-              {/* Wide invisible hit area */}
-              <line
-                x1={edge.x1}
-                y1={edge.y1}
-                x2={edge.x2}
-                y2={edge.y2}
-                stroke="transparent"
-                strokeWidth="24"
-                strokeLinecap="round"
-              />
-              {/* Pulsing ghost bar */}
-              <line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke="#fef08a"
-                strokeOpacity="0.88"
-                strokeWidth="11"
-                strokeLinecap="round"
-                className="animate-pulse transition-all group-hover:stroke-amber-300"
-              />
-              <line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke="#f59e0b"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray="6 4"
-                className="group-hover:stroke-amber-500"
-              />
+              <rect className="board-road-hit" x={0} y={-18} width={length} height={36} rx="10"
+                transform={`translate(${edge.x1} ${edge.y1}) rotate(${angle})`} fill="transparent" />
+              <line className="board-placement-mark" x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke="#fff0bd" strokeWidth="8" strokeDasharray="5 7" strokeLinecap="round" pointerEvents="none" />
+              <g className="board-placement-preview" pointerEvents="none">
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={PLAYER_COLOR_HEX[playerColor].stroke} strokeWidth="18" strokeLinecap="round" />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={PLAYER_COLOR_HEX[playerColor].fill} strokeWidth="12" strokeLinecap="round" />
+              </g>
             </g>
           );
         })}
@@ -168,75 +168,29 @@ export interface BuildingsLayerProps {
   legalCityVertexIds: string[];
   showLegalSettlements: boolean;
   showLegalCities: boolean;
-  onClickVertex: (vertexId: string) => void;
+  playerColor: PlayerColor;
+  selectedVertexId?: string;
+  onClickVertex: (vertexId: string, touch?: boolean) => void;
 }
 
-const SettlementPiece: React.FC<{ x: number; y: number; color: PlayerColor }> = ({
-  x,
-  y,
-  color,
-}) => {
+function Structure({ x, y, color, city }: { x: number; y: number; color: PlayerColor; city: boolean }) {
   const palette = PLAYER_COLOR_HEX[color];
   return (
-    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      {/* Shadow */}
-      <ellipse cx="0" cy="11" rx="13" ry="5" fill="#000000" fillOpacity="0.34" />
-      {/* House body */}
-      <path
-        d="M-11 -1 L0 -12 L11 -1 L11 10 L-11 10 Z"
-        fill={palette.fill}
-        stroke={palette.stroke}
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-      {/* Roof highlight */}
-      <path
-        d="M-10 -1 L0 -11 L10 -1"
-        fill="none"
-        stroke="#ffffff"
-        strokeOpacity="0.45"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      {/* Doorway */}
-      <rect x="-2.5" y="2.5" width="5" height="6.5" rx="1" fill={palette.stroke} fillOpacity="0.45" />
+    <g transform={`translate(${x} ${y})`} pointerEvents="none" strokeLinejoin="round">
+      <ellipse cy="12" rx={city ? 22 : 16} ry="5" fill="#1a2422" opacity=".35" />
+      {city && <>
+        <path d="M-22 10v-12l8-8 11 5 4 15-8 6Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="2.5" />
+        <path d="m-22-2 8-8 11 5-7 9Z" fill={palette.light} stroke={palette.stroke} strokeWidth="1.6" />
+      </>}
+      <path d="M-14 7v-14L0-23 16-15 20-4v13L8 17Z" fill={palette.fill} stroke={palette.stroke} strokeWidth="3" />
+      <path d="M8 17V1l12-5V9Z" fill={palette.stroke} opacity=".68" />
+      <path d="M-14-7 0-23 16-15 20-4 8 2Z" fill={palette.light} stroke={palette.stroke} strokeWidth="2" />
+      <path d="M0-23 8 2" stroke={palette.stroke} strokeWidth="1.6" />
+      <path d="M-7 10V4q3-4 6 0v8Z" fill={palette.stroke} />
+      {city && <path d="M2 6h3v5H2M11 6l5-2v5l-5 2Z" fill={palette.light} />}
     </g>
   );
-};
-
-const CityPiece: React.FC<{ x: number; y: number; color: PlayerColor }> = ({
-  x,
-  y,
-  color,
-}) => {
-  const palette = PLAYER_COLOR_HEX[color];
-  return (
-    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      {/* Shadow */}
-      <ellipse cx="0" cy="13" rx="17" ry="6" fill="#000000" fillOpacity="0.36" />
-      {/* Castle / Cathedral silhouette with spire */}
-      <path
-        d="M-15 2 L-9 -4 L-3 2 L-3 -10 L5 -17 L13 -10 L13 11 L-15 11 Z"
-        fill={palette.fill}
-        stroke={palette.stroke}
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      />
-      {/* Spire highlight */}
-      <path
-        d="M-3 -10 L5 -17 L13 -10"
-        fill="none"
-        stroke="#ffffff"
-        strokeOpacity="0.45"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      {/* Windows */}
-      <rect x="2.5" y="-5" width="5" height="6" rx="1" fill="#ffffff" fillOpacity="0.4" />
-      <rect x="-10.5" y="3.5" width="4.5" height="5" rx="0.8" fill={palette.stroke} fillOpacity="0.45" />
-    </g>
-  );
-};
+}
 
 export const BuildingsLayer: React.FC<BuildingsLayerProps> = ({
   vertices,
@@ -245,6 +199,8 @@ export const BuildingsLayer: React.FC<BuildingsLayerProps> = ({
   legalCityVertexIds,
   showLegalSettlements,
   showLegalCities,
+  playerColor,
+  selectedVertexId,
   onClickVertex,
 }) => {
   const colorMap = React.useMemo(() => buildPlayerColorMap(players), [players]);
@@ -270,30 +226,18 @@ export const BuildingsLayer: React.FC<BuildingsLayerProps> = ({
         return (
           <g
             key={vertex.id}
-            onClick={isLegalCityUpgrade ? () => onClickVertex(vertex.id) : undefined}
-            className={isLegalCityUpgrade ? 'cursor-pointer group' : undefined}
+            {...(isLegalCityUpgrade ? boardTarget('Upgrade settlement to city', (touch) => onClickVertex(vertex.id, touch)) : undefined)}
+            className={isLegalCityUpgrade ? 'board-placement-target' : undefined}
+            data-selected={vertex.id === selectedVertexId}
           >
-            {vertex.building.type === 'settlement' ? (
-              <SettlementPiece x={vertex.x} y={vertex.y} color={color} />
-            ) : (
-              <CityPiece x={vertex.x} y={vertex.y} color={color} />
-            )}
+            <Structure x={vertex.x} y={vertex.y} color={color} city={vertex.building.type === 'city'} />
 
-            {/* City upgrade target ring over existing settlement */}
             {isLegalCityUpgrade && (
-              <g transform={`translate(${vertex.x}, ${vertex.y})`}>
-                <circle
-                  cx="0"
-                  cy="0"
-                  r="19"
-                  fill="#fbbf24"
-                  fillOpacity="0.22"
-                  stroke="#f59e0b"
-                  strokeWidth="3"
-                  className="animate-pulse group-hover:fill-opacity-40"
-                />
-                <circle cx="0" cy="0" r="24" fill="transparent" />
-              </g>
+              <>
+                <circle cx={vertex.x} cy={vertex.y} r="29" fill="transparent" />
+                <circle className="board-placement-mark" cx={vertex.x} cy={vertex.y} r="24" fill="none" stroke="#fff0bd" strokeWidth="3" />
+                <g className="board-placement-preview"><Structure x={vertex.x} y={vertex.y} color={color} city /></g>
+              </>
             )}
           </g>
         );
@@ -307,31 +251,13 @@ export const BuildingsLayer: React.FC<BuildingsLayerProps> = ({
             <g
               key={`legal-settlement-${vertex.id}`}
               transform={`translate(${vertex.x}, ${vertex.y})`}
-              onClick={() => onClickVertex(vertex.id)}
-              className="cursor-pointer group"
+              {...boardTarget('Place settlement', (touch) => onClickVertex(vertex.id, touch))}
+              className="board-placement-target"
+              data-selected={vertex.id === selectedVertexId}
             >
-              {/* Generous invisible hit area */}
-              <circle cx="0" cy="0" r="22" fill="transparent" />
-              {/* Outer pulsing ring */}
-              <circle
-                cx="0"
-                cy="0"
-                r="14"
-                fill="#fef08a"
-                fillOpacity="0.35"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                className="animate-pulse transition-transform group-hover:scale-125"
-              />
-              {/* Inner dot */}
-              <circle
-                cx="0"
-                cy="0"
-                r="6"
-                fill="#fbbf24"
-                stroke="#78350f"
-                strokeWidth="1.5"
-              />
+              <circle className="board-vertex-hit" r="27" fill="transparent" />
+              <circle className="board-placement-mark" r="7" fill="#fff1cb" stroke="#3d5149" strokeWidth="2" pointerEvents="none" />
+              <g className="board-placement-preview"><Structure x={0} y={0} color={playerColor} city={false} /></g>
             </g>
           );
         })}

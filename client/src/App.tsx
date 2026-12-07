@@ -7,7 +7,6 @@ import { GamePage } from './pages/GamePage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { RulesModal } from './components/modals/RulesModal';
 import { ProfileModal } from './components/modals/ProfileModal';
-import { TradeModal } from './components/modals/TradeModal';
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
@@ -40,7 +39,6 @@ export function App() {
       {/* Global Modals */}
       {activeModal === 'rules' && <RulesModal />}
       {activeModal === 'profile' && <ProfileModal />}
-      {activeModal === 'trade' && <TradeModal />}
 
       {/* Disconnected Indicator */}
       {connectionStatus === 'disconnected' && (

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { io as ioc, type Socket } from 'socket.io-client';
 import type {
   ChatMessage,
@@ -109,19 +109,26 @@ describe('Catanible Server Integration', () => {
       client.once('game:state', (state) => resolve(state));
     });
 
-    client.emit('room:playVsBots', {
-      playerName: 'TestSettler',
-      avatar: '🦊',
-      playerToken: 'token-test-1',
-      difficulty: 'medium',
-      mapType: 'classic4p',
-    });
-
-    const joined = await joinedPromise;
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const [joined, gameState] = await (async () => {
+      try {
+        client.emit('room:playVsBots', {
+          playerName: 'TestSettler',
+          avatar: '🦊',
+          playerToken: 'token-test-1',
+          difficulty: 'medium',
+          mapType: 'classic4p',
+        });
+        return await Promise.all([joinedPromise, gameStatePromise]);
+      } finally {
+        random.mockRestore();
+      }
+    })();
     expect(joined.code).toMatch(/^[A-Z]{4}$/);
     expect(typeof joined.playerId).toBe('string');
-
-    const gameState = await gameStatePromise;
+    expect(gameState.players[0].isBot).toBe(true);
+    expect(gameState.players.at(-1)?.id).toBe(joined.playerId);
+    expect(gameState.activePlayerId).toBe(gameState.players[0].id);
     expect(gameState.roomCode).toBe(joined.code);
     expect(gameState.myPlayerId).toBe(joined.playerId);
     expect(gameState.players).toHaveLength(4);

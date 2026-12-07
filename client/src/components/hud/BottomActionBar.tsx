@@ -1,20 +1,26 @@
-import React from 'react';
+import { useState } from 'react';
 import {
   BUILD_COSTS,
   DEV_CARD_META,
   RESOURCES,
+  RESOURCE_META,
   type DevCardInstance,
   type DevCardType,
   type ResourceMap,
 } from '@catanible/shared';
-import { ArrowLeftRight, Check, Dices, Sparkles, X } from 'lucide-react';
+import { ArrowLeftRight, Dices, Hourglass, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
-import { DevCardIcon, PieceIcon, ResourceCard } from '../icons/ResourceIcons';
-import { BuildCostTooltip } from './BuildCostTooltip';
+import { DevCardIcon, PieceIcon, ResourceCard, ResourceIcon } from '../icons/ResourceIcons';
+import { TurnStatus } from './TurnStatus';
 
-function canAfford(resources: ResourceMap, cost: ResourceMap): boolean {
-  return RESOURCES.every((r) => resources[r] >= cost[r]);
-}
+type BuildCostItem = keyof typeof BUILD_COSTS;
+
+const BUILD_TOOLS = [
+  { item: 'devCard', label: 'Dev card', action: 'Buy development card', shortcut: 4 },
+  { item: 'road', label: 'Road', action: 'Build road', shortcut: 1 },
+  { item: 'settlement', label: 'Settlement', action: 'Build settlement', shortcut: 2 },
+  { item: 'city', label: 'City', action: 'Upgrade to city', shortcut: 3 },
+] as const;
 
 const DEV_CARD_ORDER: DevCardType[] = [
   'knight',
@@ -24,7 +30,7 @@ const DEV_CARD_ORDER: DevCardType[] = [
   'victoryPoint',
 ];
 
-export const BottomActionBar: React.FC = () => {
+export function BottomActionBar({ rollId }: { rollId?: string }) {
   const gameState = useGameStore((s) => s.gameState);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const buildMode = useGameStore((s) => s.buildMode);
@@ -35,6 +41,8 @@ export const BottomActionBar: React.FC = () => {
   const buyDevCard = useGameStore((s) => s.buyDevCard);
   const playDevCard = useGameStore((s) => s.playDevCard);
 
+  const [inspectedItem, setInspectedItem] = useState<BuildCostItem | null>(null);
+
   if (!gameState) return null;
 
   const me = gameState.players.find((p) => p.id === myPlayerId);
@@ -42,7 +50,8 @@ export const BottomActionBar: React.FC = () => {
   const isMyTurn = gameState.activePlayerId === myPlayerId;
   const { phase, legalActions, myResources, myDevCards, devDeckCount } = gameState;
 
-  const totalResources = RESOURCES.reduce((sum, r) => sum + (myResources[r] ?? 0), 0);
+  const heldResources = RESOURCES.filter((resource) => myResources[resource] > 0);
+  const totalResources = heldResources.reduce((sum, r) => sum + (myResources[r] ?? 0), 0);
   const playableSet = new Set(legalActions.playableDevCardIds);
 
   // Group dev cards by type
@@ -53,62 +62,57 @@ export const BottomActionBar: React.FC = () => {
     devCardsByType.set(card.type, arr);
   }
 
-  const canRoad =
-    isMyTurn &&
-    phase === 'MAIN' &&
-    canAfford(myResources, BUILD_COSTS.road) &&
-    legalActions.legalRoadEdgeIds.length > 0 &&
-    (me?.piecesRemaining.roads ?? 0) > 0;
-
-  const canSettlement =
-    isMyTurn &&
-    phase === 'MAIN' &&
-    canAfford(myResources, BUILD_COSTS.settlement) &&
-    legalActions.legalSettlementVertexIds.length > 0 &&
-    (me?.piecesRemaining.settlements ?? 0) > 0;
-
-  const canCity =
-    isMyTurn &&
-    phase === 'MAIN' &&
-    canAfford(myResources, BUILD_COSTS.city) &&
-    legalActions.legalCityVertexIds.length > 0 &&
-    (me?.piecesRemaining.cities ?? 0) > 0;
-
-  const canBuyDev = isMyTurn && legalActions.canBuyDevCard;
   const canTrade = isMyTurn && legalActions.canTrade;
   const canRoll = isMyTurn && phase === 'PRE_ROLL' && legalActions.canRoll;
   const canEndTurn = isMyTurn && phase === 'MAIN' && legalActions.canEndTurn;
+  const pieces = me?.piecesRemaining;
+  const stock = {
+    road: pieces?.roads ?? 0,
+    settlement: pieces?.settlements ?? 0,
+    city: pieces?.cities ?? 0,
+    devCard: gameState.settings.hideBankCards ? null : devDeckCount,
+  };
+  const hasSite = {
+    road: legalActions.legalRoadEdgeIds.length > 0,
+    settlement: legalActions.legalSettlementVertexIds.length > 0,
+    city: legalActions.legalCityVertexIds.length > 0,
+    devCard: legalActions.canBuyDevCard,
+  };
+  function buildHint(item: BuildCostItem) {
+    if (!isMyTurn || phase !== 'MAIN') return 'Available after rolling on your turn';
+    const missing = RESOURCES.filter((res) => BUILD_COSTS[item][res] > myResources[res])
+      .map((res) => `${BUILD_COSTS[item][res] - myResources[res]} ${RESOURCE_META[res].label.toLowerCase()}`);
+    if (stock[item] === 0) return item === 'devCard' ? 'The deck is empty' : 'No pieces left';
+    if (missing.length) return `Need ${missing.join(', ')}`;
+    if (!hasSite[item]) return item === 'devCard' ? 'No card available' : 'No legal placement';
+    return null;
+  }
+
+  const costItem = inspectedItem ?? buildMode;
+  const isBuilding = buildMode !== 'none';
+  const turnLabel = isBuilding ? 'Cancel build' : canRoll ? 'Roll dice' : 'End turn';
+  const TurnIcon = isBuilding ? X : canRoll ? Dices : Hourglass;
 
   return (
-    <footer className="shrink-0 bg-slate-950/95 border-t border-slate-800 px-2.5 py-2 flex items-center justify-between gap-2 z-20 select-none overflow-x-auto catan-scroll">
-      {/* Left: My 5 Resource Cards */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <div className="flex flex-col items-center justify-center mr-1 px-2 py-1 rounded-lg bg-slate-900 border border-slate-800">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Hand
-          </span>
-          <span className="text-sm font-black text-white tabular-nums">{totalResources}</span>
-        </div>
-
-        {RESOURCES.map((res) => (
-          <ResourceCard
-            key={res}
-            type={res}
-            count={myResources[res]}
-            disabled={myResources[res] === 0}
-            size="sm"
-          />
-        ))}
-      </div>
-
-      {/* Center-Left: My Development Cards */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {myDevCards.length === 0 ? (
-          <div className="hidden 2xl:flex items-center gap-1 rounded-xl border border-dashed border-slate-800 px-2.5 py-2 text-[11px] font-bold text-slate-600">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>No Dev Cards</span>
+    <footer className="game-dock">
+      <div className="game-hand" role="group" aria-label={`Your hand, ${totalResources} resources`}>
+        {heldResources.length === 0 ? <span className="game-empty-hand">No resource cards</span> : (
+          <div className="game-resource-row">
+            {heldResources.map((res) => {
+              const gain = gameState.lastRollEvents.reduce((sum, event) =>
+                event.playerId === myPlayerId && event.resource === res ? sum + event.amount : sum, 0);
+              return (
+                <div className="game-resource-slot" data-stack={Math.min(myResources[res], 3)} key={res}>
+                  <ResourceCard type={res} count={myResources[res]} size="md" />
+                  {gain > 0 && <span key={rollId} className="game-resource-gain" aria-hidden="true">+{gain}</span>}
+                </div>
+              );
+            })}
           </div>
-        ) : (
+        )}
+      {/* Center-Left: My Development Cards */}
+      <div className="game-dev-cards flex items-center gap-1.5">
+        {myDevCards.length > 0 && (
           DEV_CARD_ORDER.map((type) => {
             const cards = devCardsByType.get(type);
             if (!cards || cards.length === 0) return null;
@@ -120,6 +124,7 @@ export const BottomActionBar: React.FC = () => {
                 <button
                   type="button"
                   disabled={!playableCard}
+                  aria-label={`${meta.label} (${cards.length})`}
                   onClick={() => {
                     if (playableCard) playDevCard(playableCard.id);
                   }}
@@ -155,163 +160,78 @@ export const BottomActionBar: React.FC = () => {
         )}
       </div>
 
-      {/* Center-Right: Persistent Build & Action Toolbar */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        {/* Trade */}
-        <button
-          type="button"
-          onClick={() => setActiveModal('trade')}
-          disabled={!canTrade}
-          title="Trade with Bank, Ports, or Players (T)"
-          className={[
-            'flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold transition',
-            canTrade
-              ? 'bg-sky-600/25 hover:bg-sky-500/35 border-sky-400/60 text-sky-100 cursor-pointer hover:-translate-y-0.5'
-              : 'bg-slate-900 border-slate-800 text-slate-500 opacity-55 cursor-not-allowed',
-          ].join(' ')}
-        >
-          <ArrowLeftRight className="w-4 h-4" />
-          <span>Trade</span>
-        </button>
-
-        {/* Road */}
-        <div className="relative group">
-          <BuildCostTooltip item="road" />
-          <button
-            type="button"
-            disabled={!canRoad}
-            onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
-            title="Build Road (1)"
-            className={[
-              'flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition',
-              buildMode === 'road'
-                ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-lg -translate-y-0.5 cursor-pointer'
-                : canRoad
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white cursor-pointer hover:-translate-y-0.5'
-                  : 'bg-slate-900 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed',
-            ].join(' ')}
-          >
-            <PieceIcon type="road" color={myColor} size={18} />
-            <span className="hidden xl:inline">Road</span>
-            <span className="text-[10px] opacity-80 tabular-nums">
-              ({me?.piecesRemaining.roads ?? 0})
-            </span>
-          </button>
-        </div>
-
-        {/* Settlement */}
-        <div className="relative group">
-          <BuildCostTooltip item="settlement" />
-          <button
-            type="button"
-            disabled={!canSettlement}
-            onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
-            title="Build Settlement (2)"
-            className={[
-              'flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition',
-              buildMode === 'settlement'
-                ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-lg -translate-y-0.5 cursor-pointer'
-                : canSettlement
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white cursor-pointer hover:-translate-y-0.5'
-                  : 'bg-slate-900 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed',
-            ].join(' ')}
-          >
-            <PieceIcon type="settlement" color={myColor} size={18} />
-            <span className="hidden xl:inline">Settlement</span>
-            <span className="text-[10px] opacity-80 tabular-nums">
-              ({me?.piecesRemaining.settlements ?? 0})
-            </span>
-          </button>
-        </div>
-
-        {/* City */}
-        <div className="relative group">
-          <BuildCostTooltip item="city" />
-          <button
-            type="button"
-            disabled={!canCity}
-            onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
-            title="Upgrade to City (3)"
-            className={[
-              'flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition',
-              buildMode === 'city'
-                ? 'bg-amber-500 border-amber-300 text-slate-950 shadow-lg -translate-y-0.5 cursor-pointer'
-                : canCity
-                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white cursor-pointer hover:-translate-y-0.5'
-                  : 'bg-slate-900 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed',
-            ].join(' ')}
-          >
-            <PieceIcon type="city" color={myColor} size={18} />
-            <span className="hidden xl:inline">City</span>
-            <span className="text-[10px] opacity-80 tabular-nums">
-              ({me?.piecesRemaining.cities ?? 0})
-            </span>
-          </button>
-        </div>
-
-        {/* Buy Dev Card */}
-        <div className="relative group">
-          <BuildCostTooltip item="devCard" />
-          <button
-            type="button"
-            disabled={!canBuyDev}
-            onClick={buyDevCard}
-            title="Buy Development Card (4)"
-            className={[
-              'flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-extrabold transition',
-              canBuyDev
-                ? 'bg-indigo-600/30 hover:bg-indigo-500/40 border-indigo-400/60 text-indigo-100 cursor-pointer hover:-translate-y-0.5'
-                : 'bg-slate-900 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed',
-            ].join(' ')}
-          >
-            <Sparkles className="w-4 h-4 text-indigo-300" />
-            <span className="hidden xl:inline">Dev Card</span>
-            <span className="text-[10px] opacity-80 tabular-nums">({devDeckCount})</span>
-          </button>
-        </div>
       </div>
 
-      {/* Far Right: Cancel Build Mode + Roll Dice / End Turn */}
-      <div className="flex items-center gap-2 shrink-0">
-        {buildMode !== 'none' && (
+      <div className="game-controls">
+        <TurnStatus />
+        <div className="game-action-row" role="group" aria-label="Turn actions">
+            <button type="button" className="game-tool" disabled={!canTrade}
+              title="Trade with the bank, harbors or players (T)"
+              onClick={() => { setInspectedItem(null); setBuildMode('none'); setActiveModal('trade'); }}>
+              <ArrowLeftRight size={42} aria-hidden="true" />
+              <span>Trade</span>
+            </button>
+            {BUILD_TOOLS.map(({ item, label, action, shortcut }) => {
+              const hint = buildHint(item);
+              return (
+                <button key={item} type="button" className="game-tool"
+                  data-unavailable={Boolean(hint)}
+                  aria-pressed={item !== 'devCard' ? buildMode === item : undefined}
+                  aria-label={action}
+                  aria-describedby={costItem === item ? 'game-build-cost' : undefined}
+                  title={`${action} (${shortcut})`}
+                  onMouseEnter={() => setInspectedItem(item)}
+                  onMouseLeave={() => setInspectedItem(null)}
+                  onFocus={() => setInspectedItem(item)}
+                  onBlur={() => setInspectedItem(null)}
+                  onClick={() => {
+                    if (hint) {
+                      setInspectedItem(item);
+                      return;
+                    }
+                    if (item === 'devCard') buyDevCard();
+                    else setBuildMode(buildMode === item ? 'none' : item);
+                  }}>
+                  {item === 'devCard' ? (
+                    <span className="game-dev-deck"><DevCardIcon type="roadBuilding" size={31} /></span>
+                  ) : <PieceIcon type={item} color={myColor} size={44} />}
+                  <span>{item === 'settlement' ? 'Settle' : label}</span>
+                  {stock[item] !== null && <small title="Remaining stock">{stock[item]}</small>}
+                </button>
+              );
+            })}
           <button
             type="button"
-            onClick={() => setBuildMode('none')}
-            className="flex items-center gap-1 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/50 px-2.5 py-2 text-xs font-extrabold text-rose-200 transition cursor-pointer"
+            className="game-tool"
+            data-primary
+            data-cancel={isBuilding}
+            disabled={!isBuilding && !canRoll && !canEndTurn}
+            onClick={() => {
+              setInspectedItem(null);
+              if (isBuilding) setBuildMode('none');
+              else if (canRoll) rollDice();
+              else if (canEndTurn) endTurn();
+            }}
           >
-            <X className="w-3.5 h-3.5" />
-            <span>Cancel</span>
+            <TurnIcon size={41} aria-hidden="true" />
+            <span>{turnLabel}</span>
           </button>
-        )}
-
-        {canRoll && (
-          <button
-            type="button"
-            onClick={rollDice}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 border border-amber-200 px-4 py-2.5 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/20 transition cursor-pointer active:scale-95 animate-pulse-ring"
-          >
-            <Dices className="w-4 h-4" />
-            <span>ROLL DICE</span>
-          </button>
-        )}
-
-        {!canRoll && (
-          <button
-            type="button"
-            disabled={!canEndTurn}
-            onClick={endTurn}
-            className={[
-              'flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-black transition',
-              canEndTurn
-                ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-emerald-300 text-slate-950 shadow-lg shadow-emerald-500/20 cursor-pointer active:scale-95'
-                : 'bg-slate-900 border-slate-800 text-slate-500 opacity-55 cursor-not-allowed',
-            ].join(' ')}
-          >
-            <Check className="w-4 h-4" />
-            <span>END TURN</span>
-          </button>
+        </div>
+        {costItem && costItem !== 'none' && (
+          <div className="game-build-cost" id="game-build-cost" role="status">
+            <strong>{BUILD_TOOLS.find(({ item }) => item === costItem)?.label}</strong>
+            <div className="game-cost-resources">
+              {RESOURCES.filter((res) => BUILD_COSTS[costItem][res] > 0).map((res) => (
+                <span key={res} title={RESOURCE_META[res].label} aria-label={`${BUILD_COSTS[costItem][res]} ${RESOURCE_META[res].label}`}>
+                  <ResourceIcon type={res} size={19} /> {BUILD_COSTS[costItem][res]}
+                </span>
+              ))}
+            </div>
+            <span>{buildHint(costItem) ?? (buildMode === costItem ? 'Choose a highlighted location' : 'Ready to build')}</span>
+            <button type="button" aria-label="Hide build cost" onClick={() => setInspectedItem(null)}><X size={16} /></button>
+          </div>
         )}
       </div>
     </footer>
   );
-};
+}

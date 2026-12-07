@@ -75,7 +75,8 @@ function getInitialScreen(): 'home' | 'room' | 'game' | 'leaderboard' {
 function getRoomCodeFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
   const match = window.location.pathname.match(/^\/room\/([A-Za-z0-9]{4,10})\/?$/i);
-  return match ? match[1].toUpperCase() : null;
+  const code = match?.[1] ?? new URLSearchParams(window.location.search).get('room');
+  return code && /^[a-z0-9]{4,10}$/i.test(code) ? code.toUpperCase() : null;
 }
 
 function pushPath(path: string): void {
@@ -198,9 +199,10 @@ export const useGameStore = create<GameStoreState>()((set, get) => ({
       socket.emit('lobby:list');
 
       const state = get();
-      const targetCode = state.roomState?.code || getRoomCodeFromUrl();
+      const currentRoomCode = state.roomState?.code;
+      const targetCode = currentRoomCode ?? getRoomCodeFromUrl();
       if (targetCode) {
-        socket.emit('room:rejoin', {
+        socket.emit(currentRoomCode ? 'room:rejoin' : 'room:join', {
           code: targetCode,
           playerToken: state.playerToken,
           playerName: state.playerName,

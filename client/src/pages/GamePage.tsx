@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PanelRight, X } from 'lucide-react';
 import { BUILD_COSTS, RESOURCES, type ResourceMap } from '@catanible/shared';
 import { useGameStore } from '../store/gameStore';
 import { HexBoard } from '../components/board/HexBoard';
 import { TopBar } from '../components/hud/TopBar';
 import { PlayerCardsPanel } from '../components/hud/PlayerCardsPanel';
 import { ActiveTradesStrip } from '../components/hud/ActiveTradesStrip';
+import { BankPanel } from '../components/hud/BankPanel';
 import { GameLogChat } from '../components/hud/GameLogChat';
-import { DiceDisplay } from '../components/hud/DiceDisplay';
 import { BottomActionBar } from '../components/hud/BottomActionBar';
+import { TradeModal } from '../components/modals/TradeModal';
 import { DiscardModal } from '../components/modals/DiscardModal';
 import { StealModal } from '../components/modals/StealModal';
 import { YearOfPlentyModal } from '../components/modals/YearOfPlentyModal';
@@ -36,6 +38,8 @@ export const GamePage: React.FC = () => {
   const buyDevCard = useGameStore((s) => s.buyDevCard);
   const endTurn = useGameStore((s) => s.endTurn);
 
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarToggle = useRef<HTMLButtonElement>(null);
   const isMyTurn = Boolean(gameState && gameState.activePlayerId === myPlayerId);
 
   const handleClickVertex = useCallback(
@@ -44,15 +48,16 @@ export const GamePage: React.FC = () => {
       const { phase } = gameState;
       if (phase === 'SETUP_SETTLEMENT_1' || phase === 'SETUP_SETTLEMENT_2') {
         placeSettlement(vertexId);
-      } else if (phase === 'MAIN' && buildMode === 'settlement') {
-        buildSettlement(vertexId);
-        setBuildMode('none');
-      } else if (phase === 'MAIN' && buildMode === 'city') {
-        upgradeCity(vertexId);
-        setBuildMode('none');
+      } else if (phase === 'MAIN') {
+        const { legalCityVertexIds, legalSettlementVertexIds } = gameState.legalActions;
+        if ((buildMode === 'none' || buildMode === 'city') && legalCityVertexIds.includes(vertexId)) {
+          upgradeCity(vertexId);
+        } else if ((buildMode === 'none' || buildMode === 'settlement') && legalSettlementVertexIds.includes(vertexId)) {
+          buildSettlement(vertexId);
+        }
       }
     },
-    [gameState, isMyTurn, buildMode, placeSettlement, buildSettlement, upgradeCity, setBuildMode]
+    [gameState, isMyTurn, buildMode, placeSettlement, buildSettlement, upgradeCity]
   );
 
   const handleClickEdge = useCallback(
@@ -63,12 +68,14 @@ export const GamePage: React.FC = () => {
         placeRoad(edgeId);
       } else if (phase === 'ROAD_BUILDING') {
         buildRoad(edgeId);
-      } else if (phase === 'MAIN' && buildMode === 'road') {
+      } else if (
+        phase === 'MAIN' && (buildMode === 'none' || buildMode === 'road') &&
+        gameState.legalActions.legalRoadEdgeIds.includes(edgeId)
+      ) {
         buildRoad(edgeId);
-        setBuildMode('none');
       }
     },
-    [gameState, isMyTurn, buildMode, placeRoad, buildRoad, setBuildMode]
+    [gameState, isMyTurn, buildMode, placeRoad, buildRoad]
   );
 
   const handleClickHex = useCallback(
@@ -104,17 +111,20 @@ export const GamePage: React.FC = () => {
           setBuildMode('none');
         } else if (activeModal !== 'none') {
           setActiveModal('none');
+        } else if (sidebarOpen) {
+          setSidebarOpen(false);
+          sidebarToggle.current?.focus();
         }
         return;
       }
 
       if (activeModal !== 'none') return;
 
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !target?.closest('button, a, [role="button"]')) {
         e.preventDefault();
         if (isMyTurn && phase === 'PRE_ROLL' && legalActions.canRoll) {
           rollDice();
-        } else if (isMyTurn && phase === 'MAIN' && legalActions.canEndTurn) {
+        } else if (isMyTurn && phase === 'MAIN' && buildMode === 'none' && legalActions.canEndTurn) {
           endTurn();
         }
         return;
@@ -149,6 +159,7 @@ export const GamePage: React.FC = () => {
       } else if (e.key === '4' && legalActions.canBuyDevCard) {
         buyDevCard();
       } else if ((e.key === 't' || e.key === 'T') && legalActions.canTrade) {
+        setBuildMode('none');
         setActiveModal('trade');
       }
     };
@@ -166,6 +177,7 @@ export const GamePage: React.FC = () => {
     rollDice,
     endTurn,
     buyDevCard,
+    sidebarOpen,
   ]);
 
   if (!gameState) {
@@ -177,6 +189,8 @@ export const GamePage: React.FC = () => {
   }
 
   const me = gameState.players.find((p) => p.id === myPlayerId);
+  const rollId = gameState.lastDice ? [...gameState.logs].reverse().find((entry) => entry.type === 'roll')?.id : undefined;
+  const openTrades = gameState.activeTrades.filter((trade) => trade.status === 'open');
   const showDiscardModal =
     gameState.phase === 'DISCARD' && Boolean(me && me.mustDiscardCount > 0 && !me.hasDiscarded);
   const showStealModal = isMyTurn && gameState.phase === 'STEAL';
@@ -185,41 +199,48 @@ export const GamePage: React.FC = () => {
   const showGameOverModal = gameState.phase === 'GAME_OVER';
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-slate-950">
+    <div className="game-shell">
       <TopBar />
 
-      <div className="flex-1 min-h-0 flex">
-        {/* Center Board */}
-        <main className="flex-1 min-w-0 relative p-2">
+      <div className="game-table">
+        <main className="game-board" aria-label="Game board">
           <HexBoard
             board={gameState.board}
             players={gameState.players}
             lastDice={gameState.lastDice}
+            rollId={rollId}
             lastRollEvents={gameState.lastRollEvents}
             legalActions={gameState.legalActions}
             buildMode={buildMode}
             phase={gameState.phase}
             isMyTurn={isMyTurn}
+            playerColor={me?.color ?? 'red'}
             onClickVertex={handleClickVertex}
             onClickEdge={handleClickEdge}
             onClickHex={handleClickHex}
           />
 
-          {/* Floating Dice Widget */}
-          <div className="absolute bottom-5 right-5 z-10">
-            <DiceDisplay />
-          </div>
+          <button ref={sidebarToggle} type="button" className="game-sidebar-toggle"
+            aria-expanded={sidebarOpen} aria-controls="game-sidebar"
+            onClick={() => setSidebarOpen((open) => !open)}>
+            {sidebarOpen ? <X size={17} /> : <PanelRight size={17} />}
+            {sidebarOpen ? 'Close' : 'Players & log'}
+            {!sidebarOpen && openTrades.length > 0 && (
+              <span className="game-trade-count" aria-label={`${openTrades.length} open trades`}>{openTrades.length}</span>
+            )}
+          </button>
         </main>
 
-        {/* Right Sidebar */}
-        <aside className="w-[330px] xl:w-[350px] shrink-0 flex flex-col gap-2 p-2 pl-0 bg-slate-950">
-          <PlayerCardsPanel />
+        <aside id="game-sidebar" className="game-sidebar" data-open={sidebarOpen} aria-label="Players and activity">
           <ActiveTradesStrip />
-          <GameLogChat />
+          <GameLogChat sidebarOpen={sidebarOpen} />
+          <BankPanel />
+          <PlayerCardsPanel />
         </aside>
       </div>
 
-      <BottomActionBar />
+      <BottomActionBar rollId={rollId} />
+      {activeModal === 'trade' && <TradeModal />}
 
       {/* Conditional Phase Modals */}
       {showDiscardModal && <DiscardModal />}

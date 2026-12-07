@@ -14,7 +14,7 @@ function renderResourceList(map: ResourceMap) {
       {nonZero.map((res) => (
         <span
           key={res}
-          className="inline-flex items-center gap-0.5 rounded bg-slate-800 border border-slate-700 px-1 py-0.5 text-[11px] font-extrabold text-white"
+          className="inline-flex items-center gap-0.5 rounded bg-white border border-amber-900/20 px-1 py-0.5 text-xs font-extrabold"
         >
           <ResourceIcon type={res} size={13} />
           <span>{map[res]}</span>
@@ -38,7 +38,7 @@ export const ActiveTradesStrip: React.FC = () => {
   if (openTrades.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-1.5 shrink-0 max-h-48 overflow-y-auto catan-scroll">
+    <div className="game-offers catan-scroll">
       {openTrades.map((offer) => {
         const proposer = gameState.players.find((p) => p.id === offer.fromPlayerId);
         const proposerColor = proposer ? PLAYER_COLOR_HEX[proposer.color].fill : '#94a3b8';
@@ -56,7 +56,7 @@ export const ActiveTradesStrip: React.FC = () => {
         return (
           <div
             key={offer.id}
-            className="rounded-xl border border-amber-400/40 bg-slate-900/95 p-2 shadow-md"
+            className="game-offer"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -65,10 +65,10 @@ export const ActiveTradesStrip: React.FC = () => {
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: proposerColor }}
                 />
-                <span className="text-xs font-extrabold text-white truncate">
+                <span className="text-sm font-extrabold truncate">
                   {proposer?.name ?? 'Player'}
                 </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                <span className="text-xs font-bold text-amber-900">
                   Trade Offer
                 </span>
               </div>
@@ -77,7 +77,7 @@ export const ActiveTradesStrip: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => cancelTrade(offer.id)}
-                  className="rounded-md bg-slate-800 hover:bg-rose-950 border border-slate-700 hover:border-rose-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300 hover:text-rose-200 transition cursor-pointer"
+                  className="rounded-md bg-white hover:bg-rose-100 border border-rose-800/40 px-1.5 py-0.5 text-xs font-bold text-rose-900 transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -87,12 +87,12 @@ export const ActiveTradesStrip: React.FC = () => {
             {/* Gives -> Wants */}
             <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-400">Gives</span>
+                <span className="text-xs font-bold text-slate-700">Gives</span>
                 {renderResourceList(offer.give)}
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-400">Wants</span>
+                <span className="text-xs font-bold text-slate-700">Wants</span>
                 {renderResourceList(offer.want)}
               </div>
             </div>
@@ -104,16 +104,16 @@ export const ActiveTradesStrip: React.FC = () => {
                 if (!responder) return null;
                 const badgeClass =
                   status === 'accepted'
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-500/40'
                     : status === 'declined'
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30 line-through opacity-70'
-                      : 'bg-slate-800 text-slate-400 border-slate-700';
+                      ? 'bg-rose-100 text-rose-900 border-rose-500/30'
+                      : 'bg-white text-slate-700 border-slate-300';
                 return (
                   <span
                     key={pid}
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${badgeClass}`}
+                    className={`rounded px-1.5 py-0.5 text-xs font-bold border ${badgeClass}`}
                   >
-                    {responder.name}
+                    {responder.name} · {status === 'pending' ? 'waiting' : status}
                   </span>
                 );
               })}
@@ -127,7 +127,7 @@ export const ActiveTradesStrip: React.FC = () => {
                     key={responder.id}
                     type="button"
                     onClick={() => confirmTrade(offer.id, responder.id)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
                   >
                     <Check className="w-3 h-3" />
                     Confirm with {responder.name}
@@ -141,7 +141,7 @@ export const ActiveTradesStrip: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => respondTrade(offer.id, 'accepted')}
-                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
                 >
                   <Check className="w-3 h-3" />
                   Accept
@@ -149,7 +149,7 @@ export const ActiveTradesStrip: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => respondTrade(offer.id, 'declined')}
-                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-rose-600/85 hover:bg-rose-500 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-rose-800 hover:bg-rose-700 px-2 py-1 text-[11px] font-extrabold text-white transition cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                   Decline

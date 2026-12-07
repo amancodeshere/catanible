@@ -16,6 +16,9 @@ const DEFAULT_SEED_ENTRIES: LeaderboardEntry[] = [
 ];
 
 function resolveDefaultDataPath(): string {
+  const volumePath = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+  if (volumePath) return path.join(volumePath, 'leaderboard.json');
+
   // When running from server/src/storage -> ../../data/leaderboard.json
   // When running from server/dist -> ../data/leaderboard.json
   const devRoot = path.resolve(__dirname, '../..');
@@ -69,7 +72,9 @@ export class LeaderboardStore {
       const dir = path.dirname(this.filePath);
       fs.mkdirSync(dir, { recursive: true });
       const data = JSON.stringify(this.getTop(500), null, 2);
-      fs.writeFileSync(this.filePath, data, 'utf-8');
+      const temporaryPath = `${this.filePath}.tmp`;
+      fs.writeFileSync(temporaryPath, data, 'utf-8');
+      fs.renameSync(temporaryPath, this.filePath);
     } catch (err) {
       this.persistenceDisabled = true;
       console.warn('[LeaderboardStore] Failed to persist leaderboard.json, falling back to in-memory:', err);

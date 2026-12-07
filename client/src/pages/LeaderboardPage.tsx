@@ -31,9 +31,9 @@ export const LeaderboardPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#f0f6fc] text-slate-800 flex flex-col">
+    <div className="lobby-shell text-slate-800 flex flex-col">
       {/* Header */}
-      <header className="bg-gradient-to-r from-[#1971c2] via-[#1c7ed6] to-[#2ea3dd] text-white shadow-md border-b-4 border-[#145591]">
+      <header className="lobby-secondary-header">
         <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -48,7 +48,6 @@ export const LeaderboardPage: React.FC = () => {
               <Trophy className="w-6 h-6 text-amber-300" />
               <h1
                 className="text-2xl font-black"
-                style={{ fontFamily: "'Nunito', sans-serif" }}
               >
                 Global Leaderboard
               </h1>
@@ -67,7 +66,7 @@ export const LeaderboardPage: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
-        <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden">
+        <div className="lobby-secondary-panel rounded-xl border shadow-sm overflow-hidden">
           {loading ? (
             <div className="p-12 text-center text-slate-500 font-bold">
               Loading rankings...

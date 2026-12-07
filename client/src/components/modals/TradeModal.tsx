@@ -154,15 +154,15 @@ export const TradeModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="game-trade-overlay">
+      <div className="game-trade-panel" role="dialog" aria-labelledby="trade-heading">
         {/* Header */}
-        <div className="bg-gradient-to-r from-[#1971c2] to-[#2ea3dd] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="game-trade-header">
           <div className="flex items-center gap-2.5">
             <ArrowRightLeft className="w-5 h-5" />
             <h2
-              className="text-lg font-black"
-              style={{ fontFamily: "'Nunito', sans-serif" }}
+              id="trade-heading" className="text-xl font-black"
+              style={{ fontFamily: 'var(--font-display)' }}
             >
               {counterOfferTarget ? 'Counter Trade Offer' : 'Trade Resources'}
             </h2>
@@ -177,17 +177,38 @@ export const TradeModal: React.FC = () => {
           </button>
         </div>
 
-        {/* 3-Column Body */}
-        <div className="p-5 grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div className="game-trade-body">
+            <div className="game-trade-tabs">
+              <button
+                type="button"
+                aria-pressed={mode === 'players'}
+                onClick={() => handleSwitchMode('players')}
+                className="game-trade-tab"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Players
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'bank'}
+                onClick={() => handleSwitchMode('bank')}
+                className="game-trade-tab"
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                Bank / Ports
+              </button>
+            </div>
+
+          <div className="game-trade-columns">
           {/* Left: Give */}
-          <div className="md:col-span-4 bg-slate-50 rounded-xl border border-slate-200 p-3.5">
+          <div className="game-trade-column">
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-black uppercase tracking-wider text-rose-700">
                 You Give
               </span>
               <span className="text-xs font-bold text-slate-500">Total: {totalGive}</span>
             </div>
-            <div className="space-y-2">
+            <div className="game-trade-list">
               {RESOURCES.map((res) => {
                 const have = myResources[res] ?? 0;
                 const val = give[res];
@@ -197,7 +218,7 @@ export const TradeModal: React.FC = () => {
                 return (
                   <div
                     key={res}
-                    className="flex items-center justify-between bg-white rounded-lg border border-slate-200 px-2.5 py-1.5"
+                    className="game-trade-resource"
                   >
                     <div className="flex items-center gap-2">
                       <ResourceIcon type={res} size={22} />
@@ -205,13 +226,13 @@ export const TradeModal: React.FC = () => {
                         <div className="text-xs font-extrabold text-slate-800">
                           {RESOURCE_META[res].label}
                         </div>
-                        <div className="text-[10px] font-semibold text-slate-400">
-                          In hand: {have}
+                        <div className="text-[10px] font-semibold text-slate-600">
+                          {have} in hand{mode === 'bank' ? ` · ${step}:1` : ''}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="game-trade-quantity">
                       <button
                         type="button"
                         disabled={val <= 0}
@@ -240,70 +261,71 @@ export const TradeModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Middle: Mode Toggle & Ports / Targets */}
-          <div className="md:col-span-4 flex flex-col justify-between gap-3">
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('players')}
-                className={`py-2 px-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  mode === 'players'
-                    ? 'bg-white text-sky-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                Players
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('bank')}
-                className={`py-2 px-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  mode === 'bank'
-                    ? 'bg-white text-sky-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                Bank / Ports
-              </button>
+          {/* Right: Receive */}
+          <div className="game-trade-column">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
+                You Receive
+              </span>
+              <span className="text-xs font-bold text-slate-500">Total: {totalWant}</span>
             </div>
+            <div className="game-trade-list">
+              {RESOURCES.map((res) => {
+                const val = want[res];
+                const bankAvail = gameState.bank[res] ?? 0;
+                const canInc =
+                  mode === 'bank' ? val === 0 && bankAvail >= 1 && res !== bankGiveRes : val < 12;
 
-            {mode === 'bank' ? (
-              <div className="flex-1 bg-sky-50/60 rounded-xl border border-sky-200 p-3 space-y-2">
-                <div className="text-xs font-black uppercase tracking-wider text-sky-900">
-                  Your Harbor Ratios
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {RESOURCES.map((res) => (
-                    <div
-                      key={res}
-                      className="flex items-center justify-between bg-white rounded-lg border border-sky-100 px-2 py-1 text-xs"
-                    >
-                      <span className="flex items-center gap-1 font-bold text-slate-700">
-                        <ResourceIcon type={res} size={15} />
-                        {RESOURCE_META[res].label}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded font-black text-[10px] ${
-                          ratios[res] === 2
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : ratios[res] === 3
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {ratios[res]}:1
-                      </span>
+                return (
+                  <div
+                    key={res}
+                    className="game-trade-resource"
+                  >
+                    <div className="flex items-center gap-2">
+                      <ResourceIcon type={res} size={22} />
+                      <div>
+                        <div className="text-xs font-extrabold text-slate-800">
+                          {RESOURCE_META[res].label}
+                        </div>
+                        {mode === 'bank' && !gameState.settings.hideBankCards && (
+                          <div className="text-[10px] font-semibold text-slate-600">
+                            {bankAvail} in bank
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  ))}
-                </div>
-                <p className="text-[11px] text-sky-800 font-medium pt-1">
-                  Select 1 resource to give at its port ratio and 1 resource to receive from the bank.
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 bg-slate-50 rounded-xl border border-slate-200 p-3 space-y-2">
+
+                    <div className="game-trade-quantity">
+                      <button
+                        type="button"
+                        disabled={val <= 0}
+                        onClick={() => handleAdjustWant(res, -1)}
+                        aria-label={`Decrease receive ${RESOURCE_META[res].label}`}
+                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="w-6 text-center text-sm font-black text-slate-900">
+                        {val}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canInc}
+                        onClick={() => handleAdjustWant(res, 1)}
+                        aria-label={`Increase receive ${RESOURCE_META[res].label}`}
+                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          </div>
+          {mode === 'players' && (
+              <div className="game-trade-targets">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black uppercase tracking-wider text-slate-600">
                     Offer To
@@ -316,7 +338,7 @@ export const TradeModal: React.FC = () => {
                     Select All
                   </button>
                 </div>
-                <div className="space-y-1.5">
+                <div className="game-trade-target-list">
                   {opponents.map((opp) => {
                     const checked = selectedTargets.includes(opp.id);
                     const palette = PLAYER_COLOR_HEX[opp.color];
@@ -349,75 +371,18 @@ export const TradeModal: React.FC = () => {
                   })}
                 </div>
               </div>
-            )}
-          </div>
-
-          {/* Right: Receive */}
-          <div className="md:col-span-4 bg-slate-50 rounded-xl border border-slate-200 p-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-black uppercase tracking-wider text-emerald-700">
-                You Receive
-              </span>
-              <span className="text-xs font-bold text-slate-500">Total: {totalWant}</span>
-            </div>
-            <div className="space-y-2">
-              {RESOURCES.map((res) => {
-                const val = want[res];
-                const bankAvail = gameState.bank[res] ?? 0;
-                const canInc =
-                  mode === 'bank' ? val === 0 && bankAvail >= 1 && res !== bankGiveRes : val < 12;
-
-                return (
-                  <div
-                    key={res}
-                    className="flex items-center justify-between bg-white rounded-lg border border-slate-200 px-2.5 py-1.5"
-                  >
-                    <div className="flex items-center gap-2">
-                      <ResourceIcon type={res} size={22} />
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-800">
-                          {RESOURCE_META[res].label}
-                        </div>
-                        {!gameState.settings.hideBankCards && (
-                          <div className="text-[10px] font-semibold text-slate-400">
-                            Bank: {bankAvail}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={val <= 0}
-                        onClick={() => handleAdjustWant(res, -1)}
-                        aria-label={`Decrease receive ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="w-6 text-center text-sm font-black text-slate-900">
-                        {val}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canInc}
-                        onClick={() => handleAdjustWant(res, 1)}
-                        aria-label={`Increase receive ${RESOURCE_META[res].label}`}
-                        className="w-6 h-6 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 hover:text-slate-950 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          )}
+          {mode === 'bank' && (
+            <p className="game-trade-summary" aria-live="polite">
+              {bankGiveRes && bankWantRes
+                ? `Exchange ${bankRatio} ${RESOURCE_META[bankGiveRes].label.toLowerCase()} for 1 ${RESOURCE_META[bankWantRes].label.toLowerCase()} at ${bankRatio}:1`
+                : 'Choose one resource to give at your displayed rate and one to receive.'}
+            </p>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+        <div className="game-trade-footer">
           <button
             type="button"
             onClick={() => setActiveModal('none')}
@@ -429,13 +394,13 @@ export const TradeModal: React.FC = () => {
             type="button"
             disabled={mode === 'bank' ? !canSubmitBank : !canSubmitPlayers}
             onClick={handleSubmit}
-            className={`px-5 py-2 rounded-xl font-black text-sm border-b-4 transition ${
+            className={`px-5 py-2 rounded-xl font-black text-sm border transition ${
               (mode === 'bank' ? canSubmitBank : canSubmitPlayers)
-                ? 'bg-[#37b24d] hover:bg-[#2f9e44] text-white border-[#237032] cursor-pointer'
+                ? 'bg-emerald-800 hover:bg-emerald-700 text-white border-emerald-900 cursor-pointer'
                 : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
             }`}
           >
-            {mode === 'bank' ? 'Execute Bank Trade' : 'Send Trade Offer'}
+            {mode === 'bank' ? 'Make bank trade' : 'Send trade offer'}
           </button>
         </div>
       </div>

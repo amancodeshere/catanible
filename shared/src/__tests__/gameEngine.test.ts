@@ -4,7 +4,12 @@ import {
   computeLongestRoadForPlayer,
   createBoardGeometry,
   createInitialGameState,
+  CUSTOM_MAP_TYPES,
+  LARGE_MAP_TYPES,
+  HEX_SIZE,
   DEFAULT_GAME_SETTINGS,
+  MAPS,
+  axialToPixel,
   EMPTY_RESOURCES,
   generateBoard,
   getBestTradeRatio,
@@ -127,6 +132,92 @@ describe('boardGeometry', () => {
     }
     expect(board.bounds.minX).toBeLessThan(0);
     expect(board.bounds.maxX).toBeGreaterThan(0);
+  });
+});
+
+describe('custom maps', () => {
+  it.each(CUSTOM_MAP_TYPES)('%s has a connected road network, working ports and a complete setup', (mapType) => {
+    const map = MAPS[mapType];
+    const state = createInitialGameState('custom', 'MAPS', makeRoomPlayers(map.maxPlayers),
+      makeSettings({ mapType, maxPlayers: map.maxPlayers }));
+    const { board } = state;
+    expect(board.hexOrder).toHaveLength(map.landHexes);
+    const vertices = Object.keys(board.vertices);
+    const visited = new Set([vertices[0]]);
+    for (const id of visited) {
+      for (const neighbor of board.vertices[id].adjacentVertexIds) visited.add(neighbor);
+    }
+    expect(visited.size).toBe(vertices.length);
+    expect(board.harbors).toHaveLength(map.landHexes > 30 ? 8 + map.landHexes / 10 : map.landHexes === 30 ? 11 : 9);
+    expect(new Set(board.harbors.flatMap(({ vertexIds }) => vertexIds)).size).toBe(board.harbors.length * 2);
+    for (const harbor of board.harbors) {
+      expect(board.edges[harbor.edgeId].hexIds).toHaveLength(1);
+      for (const id of harbor.vertexIds) expect(board.vertices[id].port).toBe(harbor.type);
+    }
+    if ('lakeHarbors' in map) {
+      for (const [q, r] of map.lakeHarbors) {
+        const lake = axialToPixel(q, r);
+        expect(board.harbors.some(({ x, y }) => Math.hypot(x - lake.x, y - lake.y) < 30)).toBe(true);
+      }
+    }
+    expect(state.bank.ore).toBe(map.landHexes >= 30 ? 24 + (map.landHexes - 30) / 5 : 19);
+    expect(completeSetup(state).phase).toBe('PRE_ROLL');
+  });
+
+  it.each(CUSTOM_MAP_TYPES)('%s deals valid terrain and tokens for all board layouts', (mapType) => {
+    const fixed = generateBoard(mapType, 'classic');
+    expect(generateBoard(mapType, 'classic')).toEqual(fixed);
+    for (const layout of ['random', 'balanced', 'classic'] as const) {
+      const board = generateBoard(mapType, layout);
+      const tiles = Object.values(board.hexes);
+      expect(tiles.filter((hex) => hex.hasRobber)).toHaveLength(1);
+      const resources = tiles.filter((hex) => hex.terrain !== 'desert');
+      const size = MAPS[mapType].landHexes;
+      expect(tiles).toHaveLength(size);
+      expect(resources).toHaveLength(size - (size === 19 ? 1 : Math.round(size / 15)));
+      expect(new Set(resources.map(({ terrain }) => terrain)).size).toBe(5);
+      expect(resources.every(({ numberToken }) => numberToken !== null && numberToken >= 2 && numberToken <= 12 && numberToken !== 7)).toBe(true);
+      if (layout !== 'random') {
+        const hotTiles = new Set(tiles.filter(({ numberToken }) => numberToken === 6 || numberToken === 8).map(({ id }) => id));
+        expect(Object.values(board.edges).every(({ hexIds }) => hexIds.filter((id) => hotTiles.has(id)).length < 2)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('large map causeways', () => {
+  it.each(LARGE_MAP_TYPES)('%s keeps its crossings between land tiles', (mapType) => {
+    const { edges, hexes } = createBoardGeometry(mapType);
+    for (const edge of Object.values(edges).filter((candidate) => candidate.isCauseway)) {
+      expect(edge.hexIds).toHaveLength(0);
+      for (let step = 1; step < 20; step++) {
+        const x = edge.x1 + (edge.x2 - edge.x1) * step / 20;
+        const y = edge.y1 + (edge.y2 - edge.y1) * step / 20;
+        expect(Object.values(hexes).some((hex) => {
+          const dx = Math.abs(x - hex.x);
+          const dy = Math.abs(y - hex.y);
+          return dx < HEX_SIZE * Math.sqrt(3) / 2 - .001 && dy + dx / Math.sqrt(3) < HEX_SIZE - .001;
+        })).toBe(false);
+      }
+    }
+  });
+
+  it('lets a road connect across a channel and extend from the far shore', () => {
+    const state = createInitialGameState('crossing', 'MAPS', makeRoomPlayers(6), makeSettings({ mapType: 'ternStrait' }));
+    const crossing = Object.values(state.board.edges).find((edge) => edge.isCauseway)!;
+    const [start, end] = crossing.vertexIds;
+    const placed = applyAction(state, { type: 'PLACE_SETTLEMENT', playerId: 'p1', vertexId: start });
+    expect(placed.error).toBeUndefined();
+    expect(getLegalActions(placed.state, 'p1').legalRoadEdgeIds).toContain(crossing.id);
+    const road = applyAction(placed.state, { type: 'PLACE_ROAD', playerId: 'p1', edgeId: crossing.id });
+    expect(road.error).toBeUndefined();
+    const mainTurn = { ...road.state, phase: 'MAIN' as const, activePlayerId: 'p1' };
+    Object.assign(mainTurn.players[0].resources, { lumber: 2, brick: 2 });
+    const farRoad = mainTurn.board.vertices[end].edgeIds.find((id) => id !== crossing.id)!;
+    expect(getLegalActions(mainTurn, 'p1').legalRoadEdgeIds).toContain(farRoad);
+    const continued = applyAction(mainTurn, { type: 'BUILD_ROAD', playerId: 'p1', edgeId: farRoad });
+    expect(continued.error).toBeUndefined();
+    expect(computeLongestRoadForPlayer(continued.state.board, 'p1')).toBe(2);
   });
 });
 
@@ -322,9 +413,17 @@ describe('dice roll, balanced dice, resource distribution & bank shortage', () =
     });
     expect(res.error).toBeUndefined();
     expect(res.state.phase).toBe('MAIN');
-    expect(totalResources(res.state.players[0].resources)).toBeGreaterThanOrEqual(
-      before + 2
-    );
+    const gained = totalResources(res.state.players[0].resources) - before;
+    expect(gained).toBeGreaterThanOrEqual(2);
+    const rollLog = res.state.logs[res.state.logs.length - 1];
+    expect(rollLog.type).toBe('roll');
+    expect(rollLog.dice).toEqual([d1, d2]);
+    expect(totalResources(rollLog.production!.p1)).toBe(gained);
+
+    for (const hex of Object.values(state.board.hexes)) hex.hasRobber = hex.id === targetHex.id;
+    const blocked = applyAction(state, { type: 'ROLL_DICE', playerId: 'p1', forcedDice: [d1, d2] });
+    expect(blocked.state.lastRollEvents.some((event) => event.hexId === targetHex.id)).toBe(false);
+    expect(blocked.state.logs[blocked.state.logs.length - 1].blockedTerrain).toBe(targetHex.terrain);
   });
 
   it('refills balancedDiceDeck when <= 5 cards remain', () => {

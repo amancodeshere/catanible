@@ -4,10 +4,14 @@ import {
   type BoardState,
   type GamePhase,
   type LegalActions,
+  type PlayerColor,
   type PublicPlayerState,
   type ResourceType,
   type RollDistributionEvent,
 } from '@catanible/shared';
+import { Check, Crosshair, Minus, Plus, X } from 'lucide-react';
+import { Causeways } from './Causeways';
+import { Coastline } from './Coastline';
 import { HarborPiece } from './HarborPiece';
 import { HexTile, RobberMeeple } from './HexTile';
 import { BuildingsLayer, RoadsLayer } from './BoardPieces';
@@ -19,11 +23,13 @@ export interface HexBoardProps {
   board: BoardState;
   players: PublicPlayerState[];
   lastDice: [number, number] | null;
+  rollId?: string;
   lastRollEvents: RollDistributionEvent[];
   legalActions: LegalActions;
   buildMode: BuildMode;
   phase: GamePhase;
   isMyTurn: boolean;
+  playerColor: PlayerColor;
   onClickVertex: (vertexId: string) => void;
   onClickEdge: (edgeId: string) => void;
   onClickHex: (hexId: string) => void;
@@ -31,7 +37,6 @@ export interface HexBoardProps {
 
 interface RollPopupItem {
   id: string;
-  hexId: string;
   x: number;
   y: number;
   resource: ResourceType;
@@ -39,26 +44,34 @@ interface RollPopupItem {
 }
 
 const MIN_ZOOM = 0.65;
-const MAX_ZOOM = 2.2;
-const BOARD_PADDING = 95;
+const MAX_ZOOM = 4.5;
+const FIT_INSET = 60;
 
 export const HexBoard: React.FC<HexBoardProps> = ({
   board,
   players,
   lastDice,
+  rollId,
   lastRollEvents,
   legalActions,
   buildMode,
   phase,
   isMyTurn,
+  playerColor,
   onClickVertex,
   onClickEdge,
   onClickHex,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState(1);
+  const maxZoom = board.hexOrder.length >= 60 ? MAX_ZOOM : 2.5;
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [selection, setSelection] = useState<{ kind: 'road' | 'settlement' | 'city'; id: string } | null>(null);
+
+  useEffect(() => {
+    setSelection(null);
+  }, [phase, buildMode, isMyTurn]);
 
   const dragStateRef = useRef<{
     active: boolean;
@@ -76,59 +89,28 @@ export const HexBoard: React.FC<HexBoardProps> = ({
     startPanY: 0,
   });
 
-  // Floating resource-gain popups
-  const [popups, setPopups] = useState<RollPopupItem[]>([]);
-  const popupBatchRef = useRef(0);
-
-  useEffect(() => {
-    if (!lastRollEvents || lastRollEvents.length === 0) {
-      return;
-    }
-
-    popupBatchRef.current += 1;
-    const batchId = popupBatchRef.current;
-
-    // Aggregate gains by hex + resource so multiple settlements on one hex combine cleanly
-    const grouped = new Map<string, { hexId: string; resource: ResourceType; amount: number }>();
-    for (const ev of lastRollEvents) {
-      const key = `${ev.hexId}:${ev.resource}`;
-      const existing = grouped.get(key);
-      if (existing) {
-        existing.amount += ev.amount;
+  const popups = useMemo(() => {
+    const grouped = new Map<string, RollPopupItem>();
+    for (const event of lastRollEvents) {
+      const hex = board.hexes[event.hexId];
+      if (!hex) continue;
+      const id = `${rollId}:${event.hexId}:${event.resource}`;
+      const previous = grouped.get(id);
+      if (previous) {
+        previous.amount += event.amount;
       } else {
-        grouped.set(key, { hexId: ev.hexId, resource: ev.resource, amount: ev.amount });
+        grouped.set(id, { id, x: hex.x, y: hex.y - 26, resource: event.resource, amount: event.amount });
       }
     }
-
-    const items: RollPopupItem[] = [];
-    let idx = 0;
-    for (const entry of grouped.values()) {
-      const hex = board.hexes[entry.hexId];
-      if (!hex) continue;
-      items.push({
-        id: `${batchId}-${idx++}-${entry.hexId}`,
-        hexId: entry.hexId,
-        x: hex.x,
-        y: hex.y - 26,
-        resource: entry.resource,
-        amount: entry.amount,
-      });
-    }
-
-    setPopups(items);
-    const timer = window.setTimeout(() => {
-      setPopups((prev) => (prev.length > 0 && prev[0]?.id.startsWith(`${batchId}-`) ? [] : prev));
-    }, 2200);
-
-    return () => window.clearTimeout(timer);
-  }, [lastRollEvents, board.hexes]);
+    return [...grouped.values()];
+  }, [rollId, lastRollEvents, board.hexes]);
 
   // Base viewBox derived from board.bounds
   const baseBounds = useMemo(() => {
-    const minX = board.bounds.minX - BOARD_PADDING;
-    const maxX = board.bounds.maxX + BOARD_PADDING;
-    const minY = board.bounds.minY - BOARD_PADDING;
-    const maxY = board.bounds.maxY + BOARD_PADDING;
+    const minX = board.bounds.minX + FIT_INSET;
+    const maxX = board.bounds.maxX - FIT_INSET;
+    const minY = board.bounds.minY + FIT_INSET;
+    const maxY = board.bounds.maxY - FIT_INSET;
     const width = Math.max(400, maxX - minX);
     const height = Math.max(400, maxY - minY);
     return {
@@ -147,11 +129,29 @@ export const HexBoard: React.FC<HexBoardProps> = ({
     return { x: vbX, y: vbY, width: vbW, height: vbH };
   }, [baseBounds, zoom, pan]);
 
-  const handleWheel = useCallback((e: React.WheelEvent<SVGSVGElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.1 : 0.9;
-    setZoom((prev) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev * factor).toFixed(3)))));
-  }, []);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    function handleWheel(event: WheelEvent) {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.1 : 0.9;
+      const nextZoom = Math.min(maxZoom, Math.max(MIN_ZOOM, zoom * factor));
+      const matrix = svg?.getScreenCTM();
+      if (matrix && nextZoom !== zoom) {
+        const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+        const offset = 1 - zoom / nextZoom;
+        setPan(({ x, y }) => ({
+          x: x + (point.x - baseBounds.cx - x) * offset,
+          y: y + (point.y - baseBounds.cy - y) * offset,
+        }));
+      }
+      setZoom(nextZoom);
+    }
+
+    svg.addEventListener('wheel', handleWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', handleWheel);
+  }, [zoom, maxZoom, baseBounds.cx, baseBounds.cy]);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
@@ -202,33 +202,35 @@ export const HexBoard: React.FC<HexBoardProps> = ({
   }, []);
 
   const handleZoomIn = () => {
-    setZoom((prev) => Math.min(MAX_ZOOM, Number((prev * 1.2).toFixed(2))));
+    setZoom((prev) => Math.min(maxZoom, Number((prev * 1.26).toFixed(2))));
   };
 
   const handleZoomOut = () => {
-    setZoom((prev) => Math.max(MIN_ZOOM, Number((prev / 1.2).toFixed(2))));
+    setZoom((prev) => Math.max(MIN_ZOOM, Number((prev / 1.26).toFixed(2))));
   };
 
   const handleResetView = () => {
+    setSelection(null);
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
 
   const diceTotal = lastDice ? lastDice[0] + lastDice[1] : null;
+  const directBuild = isMyTurn && phase === 'MAIN' && buildMode === 'none';
   const showLegalSettlements =
     isMyTurn &&
     (phase === 'SETUP_SETTLEMENT_1' ||
       phase === 'SETUP_SETTLEMENT_2' ||
-      (phase === 'MAIN' && buildMode === 'settlement'));
+      (phase === 'MAIN' && (directBuild || buildMode === 'settlement')));
 
-  const showLegalCities = isMyTurn && phase === 'MAIN' && buildMode === 'city';
+  const showLegalCities = isMyTurn && phase === 'MAIN' && (directBuild || buildMode === 'city');
 
   const showLegalRoads =
     isMyTurn &&
     (phase === 'SETUP_ROAD_1' ||
       phase === 'SETUP_ROAD_2' ||
       phase === 'ROAD_BUILDING' ||
-      (phase === 'MAIN' && buildMode === 'road'));
+      (phase === 'MAIN' && (directBuild || buildMode === 'road')));
 
   const legalRobberSet = useMemo(
     () =>
@@ -243,52 +245,44 @@ export const HexBoard: React.FC<HexBoardProps> = ({
     [board.hexes]
   );
 
-  // Subtle decorative ocean wave ripples
-  const wavePositions = useMemo(() => {
-    const cx = baseBounds.cx;
-    const cy = baseBounds.cy;
-    return [
-      { x: cx - 380, y: cy - 260 },
-      { x: cx + 340, y: cy - 290 },
-      { x: cx - 420, y: cy + 120 },
-      { x: cx + 400, y: cy + 170 },
-      { x: cx - 180, y: cy + 360 },
-      { x: cx + 220, y: cy - 380 },
-      { x: cx + 10, y: cy + 390 },
-      { x: cx - 340, y: cy - 70 },
-      { x: cx + 370, y: cy - 40 },
-    ];
-  }, [baseBounds]);
+  const selectedEdgeId = selection?.kind === 'road' && showLegalRoads &&
+    legalActions.legalRoadEdgeIds.includes(selection.id) ? selection.id : undefined;
+  const selectedVertexId = selection && (
+    (selection.kind === 'city' && showLegalCities && legalActions.legalCityVertexIds.includes(selection.id)) ||
+    (selection.kind === 'settlement' && showLegalSettlements && legalActions.legalSettlementVertexIds.includes(selection.id))
+  ) ? selection.id : undefined;
+
+  function selectPlacement(kind: 'road' | 'settlement' | 'city', id: string, touch?: boolean) {
+    const commit = kind === 'road' ? onClickEdge : onClickVertex;
+    if (!touch) {
+      setSelection(null);
+      commit(id);
+      return;
+    }
+    setSelection({ kind, id });
+    const svg = svgRef.current;
+    const detailZoom = svg && svg.clientWidth < 575
+      ? Math.min(maxZoom, Math.max(1.55, .37 * Math.max(baseBounds.width / svg.clientWidth, baseBounds.height / svg.clientHeight)))
+      : 1;
+    if (zoom < detailZoom) {
+      const edge = board.edges[id];
+      const target = kind === 'road' ? { x: (edge.x1 + edge.x2) / 2, y: (edge.y1 + edge.y2) / 2 } : board.vertices[id];
+      setZoom(detailZoom);
+      setPan({ x: target.x - baseBounds.cx, y: target.y - baseBounds.cy });
+    }
+  }
 
   return (
-    <div className="relative w-full h-full overflow-hidden select-none rounded-2xl bg-[#1971a8] shadow-inner">
-      {/* Floating Zoom / Pan Controls */}
-      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 rounded-xl bg-slate-900/65 backdrop-blur-md p-1 border border-white/15 shadow-lg">
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-white font-bold text-base hover:bg-white/15 active:scale-95 transition"
-          title="Zoom In"
-          aria-label="Zoom In"
-        >
-          +
+    <div className="ocean-board">
+      <div className="board-tools" role="group" aria-label="Board view">
+        <button type="button" onClick={handleZoomOut} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out" title="Zoom out">
+          <Minus size={17} />
         </button>
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          className="w-7 h-7 flex items-center justify-center rounded-lg text-white font-bold text-base hover:bg-white/15 active:scale-95 transition"
-          title="Zoom Out"
-          aria-label="Zoom Out"
-        >
-          −
+        <button type="button" onClick={handleResetView} aria-label="Fit map" title="Fit map">
+          <Crosshair size={16} />
         </button>
-        <button
-          type="button"
-          onClick={handleResetView}
-          className="px-2 h-7 flex items-center justify-center rounded-lg text-white/90 font-semibold text-xs hover:bg-white/15 active:scale-95 transition"
-          title="Reset Board View"
-        >
-          Reset
+        <button type="button" onClick={handleZoomIn} disabled={zoom >= maxZoom} aria-label="Zoom in" title="Zoom in">
+          <Plus size={17} />
         </button>
       </div>
 
@@ -296,20 +290,18 @@ export const HexBoard: React.FC<HexBoardProps> = ({
         ref={svgRef}
         viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
         preserveAspectRatio="xMidYMid meet"
-        onWheel={handleWheel}
+        onClickCapture={(event) => {
+          if (event.detail > 0 && dragStateRef.current.moved) event.stopPropagation();
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerLeave={endDrag}
         onPointerCancel={endDrag}
+        data-direct-build={directBuild}
         className={`w-full h-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       >
         <defs>
-          <radialGradient id="colonist-ocean-grad" cx="50%" cy="45%" r="65%">
-            <stop offset="0%" stopColor="#2ea3dd" />
-            <stop offset="100%" stopColor="#1971a8" />
-          </radialGradient>
-
           <style>{`
             @keyframes catanFloatUp {
               0% {
@@ -335,36 +327,8 @@ export const HexBoard: React.FC<HexBoardProps> = ({
           `}</style>
         </defs>
 
-        {/* 1. Ocean */}
-        <rect
-          x={viewBox.x - 1000}
-          y={viewBox.y - 1000}
-          width={viewBox.width + 2000}
-          height={viewBox.height + 2000}
-          fill="url(#colonist-ocean-grad)"
-        />
-
-        {/* 2. Waves */}
-        <g opacity="0.22" style={{ pointerEvents: 'none' }}>
-          {wavePositions.map((w, idx) => (
-            <g key={idx} transform={`translate(${w.x}, ${w.y})`}>
-              <path
-                d="M-32 0 Q-16 -9 0 0 T32 0"
-                fill="none"
-                stroke="#e0f2fe"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <path
-                d="M-20 12 Q-8 5 4 12 T28 12"
-                fill="none"
-                stroke="#bae6fd"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </g>
-          ))}
-        </g>
+        <Coastline board={board} />
+        <Causeways edges={board.edges} />
 
         {/* 3. Harbors */}
         <g>
@@ -389,6 +353,8 @@ export const HexBoard: React.FC<HexBoardProps> = ({
                 key={hex.id}
                 hex={hex}
                 isLastRolled={isLastRolled}
+                rollId={rollId}
+                isBlockedRoll={hex.hasRobber && diceTotal !== null && hex.numberToken === diceTotal}
                 isLegalRobberTarget={legalRobberSet.has(hex.id)}
                 onClickRobber={onClickHex}
                 showRobber={false}
@@ -403,7 +369,9 @@ export const HexBoard: React.FC<HexBoardProps> = ({
           players={players}
           legalRoadEdgeIds={legalActions.legalRoadEdgeIds}
           showLegalRoads={showLegalRoads}
-          onClickEdge={onClickEdge}
+          playerColor={playerColor}
+          selectedEdgeId={selectedEdgeId}
+          onClickEdge={(id, touch) => selectPlacement('road', id, touch)}
         />
 
         {/* 6. Buildings */}
@@ -414,14 +382,16 @@ export const HexBoard: React.FC<HexBoardProps> = ({
           legalCityVertexIds={legalActions.legalCityVertexIds}
           showLegalSettlements={showLegalSettlements}
           showLegalCities={showLegalCities}
-          onClickVertex={onClickVertex}
+          playerColor={playerColor}
+          selectedVertexId={selectedVertexId}
+          onClickVertex={(id, touch) => selectPlacement(legalActions.legalCityVertexIds.includes(id) ? 'city' : 'settlement', id, touch)}
         />
 
         {/* 7. Robber */}
         {robberHex && (
           <RobberMeeple
-            x={robberHex.x}
-            y={robberHex.numberToken !== null ? robberHex.y - 4 : robberHex.y}
+            x={robberHex.x + (robberHex.numberToken ? -51 : 33)}
+            y={robberHex.y + 22}
           />
         )}
 
@@ -462,6 +432,18 @@ export const HexBoard: React.FC<HexBoardProps> = ({
           })}
         </g>
       </svg>
+      {(selectedEdgeId || selectedVertexId) && (
+        <div className="board-confirmation">
+          <button type="button" className="game-primary" onClick={() => {
+            if (selectedEdgeId) onClickEdge(selectedEdgeId);
+            if (selectedVertexId) onClickVertex(selectedVertexId);
+            setSelection(null);
+          }}>
+            <Check size={17} /> {selection?.kind === 'city' ? 'Upgrade here' : 'Place here'}
+          </button>
+          <button type="button" className="board-confirm-cancel" aria-label="Cancel placement" onClick={() => setSelection(null)}><X size={18} /></button>
+        </div>
+      )}
     </div>
   );
 };

@@ -15,6 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CUSTOM_MAP_TYPES,
+  LARGE_MAP_TYPES,
+  MAPS,
   PLAYER_COLORS,
   PLAYER_COLOR_HEX,
   type BoardLayout,
@@ -22,6 +25,7 @@ import {
   type MapType,
   type TurnSpeed,
 } from '@catanible/shared';
+import { IslandPreview } from '../components/board/IslandPreview';
 import { useGameStore } from '../store/gameStore';
 
 export const RoomLobbyPage: React.FC = () => {
@@ -44,16 +48,17 @@ export const RoomLobbyPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [chatText, setChatText] = useState('');
   const [botDiff, setBotDiff] = useState<BotDifficulty>('medium');
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatFeedRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const feed = chatFeedRef.current;
+    if (feed) feed.scrollTop = feed.scrollHeight;
   }, [chatMessages.length]);
 
   if (!roomState) {
     return (
-      <div className="min-h-screen bg-[#f0f6fc] flex items-center justify-center p-6">
-        <div className="bg-white rounded-2xl border-2 border-slate-200 p-8 text-center max-w-sm w-full shadow-sm">
+      <div className="lobby-shell flex items-center justify-center p-6">
+        <div className="lobby-secondary-panel rounded-xl border p-8 text-center max-w-sm w-full shadow-sm">
           <p className="font-bold text-slate-700">Connecting to room...</p>
           <button
             type="button"
@@ -95,11 +100,11 @@ export const RoomLobbyPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0f6fc] text-slate-800 flex flex-col">
+    <div className="lobby-shell text-slate-800 flex flex-col">
       {/* Top Bar */}
-      <header className="bg-gradient-to-r from-[#1971c2] via-[#1c7ed6] to-[#2ea3dd] text-white shadow-md border-b-4 border-[#145591]">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="lobby-secondary-header">
+        <div className="max-w-6xl mx-auto px-4 py-2 min-h-16 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={leaveRoom}
@@ -112,7 +117,6 @@ export const RoomLobbyPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <h1
                   className="text-xl font-black leading-none"
-                  style={{ fontFamily: "'Nunito', sans-serif" }}
                 >
                   {roomState.settings.roomName || 'Catanible Table'}
                 </h1>
@@ -135,7 +139,7 @@ export const RoomLobbyPage: React.FC = () => {
             <button
               type="button"
               onClick={handleCopyInvite}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-extrabold text-sm border-b-2 border-amber-600 flex items-center gap-1.5 transition cursor-pointer"
+              className="lobby-button lobby-button-gold"
             >
               {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {copied ? 'Copied!' : 'Copy Invite'}
@@ -148,13 +152,12 @@ export const RoomLobbyPage: React.FC = () => {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Players & Start Controls */}
         <div className="lg:col-span-7 flex flex-col gap-4">
-          <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5">
+          <div className="lobby-secondary-panel rounded-xl border shadow-sm p-5">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-sky-600" />
                 <h2
                   className="text-lg font-black text-slate-900"
-                  style={{ fontFamily: "'Nunito', sans-serif" }}
                 >
                   Players
                 </h2>
@@ -174,7 +177,7 @@ export const RoomLobbyPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => addBot(botDiff)}
-                    className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold border-b-2 border-sky-800 flex items-center gap-1.5 cursor-pointer"
+                    className="lobby-button lobby-button-green"
                   >
                     <Bot className="w-3.5 h-3.5" />
                     Add Bot
@@ -345,15 +348,14 @@ export const RoomLobbyPage: React.FC = () => {
                     type="button"
                     disabled={!canStart}
                     onClick={startGame}
-                    className={`px-6 py-3 rounded-xl font-black text-base flex items-center gap-2 border-b-4 transition ${
+                    className={`lobby-button ${
                       canStart
-                        ? 'bg-[#37b24d] hover:bg-[#2f9e44] text-white border-[#237032] cursor-pointer'
+                        ? 'lobby-button-green'
                         : 'bg-slate-200 text-slate-400 border-slate-300 cursor-not-allowed'
                     }`}
-                    style={{ fontFamily: "'Nunito', sans-serif" }}
                   >
                     <Play className="w-5 h-5 fill-current" />
-                    START GAME
+                    Start game
                   </button>
                 </>
               ) : (
@@ -364,10 +366,10 @@ export const RoomLobbyPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={toggleReady}
-                    className={`px-6 py-3 rounded-xl font-black text-sm border-b-4 transition cursor-pointer ${
+                    className={`lobby-button ${
                       me?.ready
-                        ? 'bg-slate-200 hover:bg-slate-300 text-slate-800 border-slate-400'
-                        : 'bg-[#37b24d] hover:bg-[#2f9e44] text-white border-[#237032]'
+                        ? 'lobby-button-secondary'
+                        : 'lobby-button-green'
                     }`}
                   >
                     {me?.ready ? 'Cancel Ready' : 'Mark Ready'}
@@ -378,11 +380,11 @@ export const RoomLobbyPage: React.FC = () => {
           </div>
 
           {/* Room Chat */}
-          <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-4 flex flex-col h-64">
+          <div className="lobby-secondary-panel rounded-xl border shadow-sm p-4 flex flex-col h-64">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
               Lobby Chat
             </h3>
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 text-sm">
+            <div ref={chatFeedRef} className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 text-sm">
               {chatMessages.length === 0 ? (
                 <p className="text-xs text-slate-400 italic">No messages yet. Say hello!</p>
               ) : (
@@ -400,7 +402,6 @@ export const RoomLobbyPage: React.FC = () => {
                   </div>
                 ))
               )}
-              <div ref={chatEndRef} />
             </div>
             <form onSubmit={handleSendChat} className="mt-2 flex gap-2">
               <input
@@ -409,11 +410,12 @@ export const RoomLobbyPage: React.FC = () => {
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder="Type a message..."
                 maxLength={200}
-                className="flex-1 px-3 py-2 rounded-xl border-2 border-slate-200 focus:border-sky-500 focus:outline-none text-sm"
+                aria-label="Chat message"
+                className="min-w-0 flex-1 px-3 py-2 rounded-xl border-2 border-slate-200 focus:border-sky-500 text-sm"
               />
               <button
                 type="submit"
-                className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer"
+                className="lobby-button lobby-button-green"
                 aria-label="Send message"
               >
                 <Send className="w-4 h-4" />
@@ -424,13 +426,12 @@ export const RoomLobbyPage: React.FC = () => {
 
         {/* Right: Game Settings */}
         <div className="lg:col-span-5">
-          <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm p-5 space-y-4">
+          <div className="lobby-secondary-panel rounded-xl border shadow-sm p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2">
                 <Settings className="w-5 h-5 text-sky-600" />
                 <h2
                   className="text-lg font-black text-slate-900"
-                  style={{ fontFamily: "'Nunito', sans-serif" }}
                 >
                   Game Settings
                 </h2>
@@ -459,23 +460,41 @@ export const RoomLobbyPage: React.FC = () => {
 
             {/* Map Type */}
             <div>
-              <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500 block mb-1">
+              <label htmlFor="room-map" className="text-xs font-extrabold uppercase tracking-wider text-slate-500 block mb-1">
                 Map
               </label>
               <select
                 disabled={!isHost}
+                id="room-map"
                 value={roomState.settings.mapType}
                 onChange={(e) => {
                   const mapType = e.target.value as MapType;
-                  const maxPlayers = mapType === 'duel1v1' ? 2 : mapType === 'expanded56p' ? 6 : 4;
+                  const { maxPlayers } = MAPS[mapType];
                   updateSettings({ mapType, maxPlayers });
                 }}
                 className="w-full px-3 py-2 rounded-xl border-2 border-slate-200 text-sm font-bold bg-white disabled:bg-slate-50"
               >
                 <option value="classic4p">Classic 4-Player (19 Hexes)</option>
                 <option value="expanded56p">5-6 Player Expansion (30 Hexes)</option>
-                <option value="duel1v1">1v1 Duel (Compact)</option>
+                <option value="duel1v1">1v1 Duel</option>
+                <optgroup label="Large maps">
+                  {LARGE_MAP_TYPES.map((mapType) => (
+                    <option key={mapType} value={mapType}>
+                      {MAPS[mapType].name} ({MAPS[mapType].landHexes} tiles)
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Custom maps">
+                  {CUSTOM_MAP_TYPES.filter((map) => !LARGE_MAP_TYPES.includes(map)).map((mapType) => (
+                    <option key={mapType} value={mapType}>
+                      {MAPS[mapType].name} ({MAPS[mapType].landHexes} hexes)
+                    </option>
+                  ))}
+                </optgroup>
               </select>
+              <div className="lobby-map-art room-map-art">
+                <IslandPreview mapType={roomState.settings.mapType} variant="thumbnail" />
+              </div>
             </div>
 
             {/* Board Layout & Turn Speed */}

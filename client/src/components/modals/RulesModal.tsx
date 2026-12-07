@@ -29,7 +29,7 @@ export const RulesModal: React.FC = () => {
             <BookOpen className="w-5 h-5" />
             <h2
               className="text-lg font-black"
-              style={{ fontFamily: "'Nunito', sans-serif" }}
+              style={{ fontFamily: 'var(--font-display)' }}
             >
               How to Play Catanible
             </h2>
@@ -49,6 +49,10 @@ export const RulesModal: React.FC = () => {
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2.5">
               Building Costs
             </h3>
+            <p className="mb-3 text-xs text-slate-700">
+              After rolling, choose a highlighted edge, corner, or settlement on the map to build.
+              Marked causeways use the same cost and rules as roads.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {COST_ITEMS.map((item) => {
                 const cost = BUILD_COSTS[item.key];
@@ -127,7 +131,7 @@ export const RulesModal: React.FC = () => {
                 <strong>Rolling a 7:</strong> Players with more than the discard limit (7 by default) must discard half their cards. The active player moves the Robber and steals 1 card from an adjacent opponent.
               </li>
               <li>
-                <strong>Harbors:</strong> Build on coastal ports to trade with the bank at 3:1 or 2:1 for specific resources instead of 4:1.
+                <strong>Harbors:</strong> Build on one of the coastal corners connected to a port for its 3:1 or resource-specific 2:1 trade rate.
               </li>
             </ul>
           </div>

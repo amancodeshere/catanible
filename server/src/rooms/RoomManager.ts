@@ -3,12 +3,15 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   DEFAULT_GAME_SETTINGS,
   EMPTY_RESOURCES,
+  MAPS,
   PLAYER_COLORS,
   RESOURCES,
   TURN_SPEED_SECONDS,
   applyAction,
   createInitialGameState,
   getLegalActions,
+  isMapType,
+  shuffleArray,
   toClientGameState,
   type BotDifficulty,
   type ChatMessage,
@@ -52,12 +55,6 @@ const BOT_PROFILES: Array<{ name: string; avatar: string }> = [
 ];
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-
-function maxPlayersForMap(mapType: MapType): number {
-  if (mapType === 'duel1v1') return 2;
-  if (mapType === 'expanded56p') return 6;
-  return 4;
-}
 
 function buildRandomDiscard(player: PlayerState): ResourceMap {
   const discard = EMPTY_RESOURCES();
@@ -444,8 +441,8 @@ export class RoomManager {
   ): { room: InternalRoom; player: RoomPlayer } {
     this.detachSocketFromCurrentRoom(socket, true);
 
-    const mapType: MapType = partialSettings?.mapType ?? DEFAULT_GAME_SETTINGS.mapType;
-    const maxPlayers = partialSettings?.maxPlayers ?? maxPlayersForMap(mapType);
+    const mapType = isMapType(partialSettings?.mapType) ? partialSettings.mapType : DEFAULT_GAME_SETTINGS.mapType;
+    const maxPlayers = partialSettings?.maxPlayers ?? MAPS[mapType].maxPlayers;
 
     const settings: GameSettings = {
       ...DEFAULT_GAME_SETTINGS,
@@ -699,11 +696,11 @@ export class RoomManager {
     const { room, player } = ctx;
     if (!player.isHost || room.started) return;
 
-    const nextMapType = payload.mapType ?? room.settings.mapType;
-    const defaultMax = maxPlayersForMap(nextMapType);
+    const nextMapType = isMapType(payload.mapType) ? payload.mapType : room.settings.mapType;
+    const defaultMax = MAPS[nextMapType].maxPlayers;
     const nextMax =
       payload.maxPlayers ??
-      (payload.mapType && payload.mapType !== room.settings.mapType
+      (nextMapType !== room.settings.mapType
         ? defaultMax
         : room.settings.maxPlayers);
 
@@ -829,7 +826,8 @@ export class RoomManager {
   private startGameForRoom(room: InternalRoom): void {
     room.started = true;
     room.leaderboardRecorded = false;
-    room.game = createInitialGameState(uuidv4(), room.code, room.players, room.settings);
+    const turnOrder = shuffleArray(room.players);
+    room.game = createInitialGameState(uuidv4(), room.code, turnOrder, room.settings);
     this.refreshTurnTimer(room);
     this.broadcastRoomState(room);
     this.broadcastGameState(room);
@@ -864,8 +862,8 @@ export class RoomManager {
       mapType?: MapType;
     }
   ): void {
-    const mapType: MapType = payload.mapType ?? 'classic4p';
-    const maxPlayers = maxPlayersForMap(mapType);
+    const mapType = isMapType(payload.mapType) ? payload.mapType : DEFAULT_GAME_SETTINGS.mapType;
+    const { maxPlayers } = MAPS[mapType];
 
     const { room, player } = this.createRoomInternal(
       socket,
@@ -898,7 +896,7 @@ export class RoomManager {
       mapType?: MapType;
     }
   ): void {
-    const targetMap = payload.mapType;
+    const targetMap = isMapType(payload.mapType) ? payload.mapType : undefined;
     for (const room of this.rooms.values()) {
       if (room.started || room.settings.isPrivate) continue;
       if (room.players.length >= room.settings.maxPlayers) continue;

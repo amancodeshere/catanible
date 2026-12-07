@@ -26,7 +26,7 @@ export const StealModal: React.FC = () => {
           <div>
             <h2
               className="text-lg font-black leading-tight"
-              style={{ fontFamily: "'Nunito', sans-serif" }}
+              style={{ fontFamily: 'var(--font-display)' }}
             >
               Steal a Resource
             </h2>

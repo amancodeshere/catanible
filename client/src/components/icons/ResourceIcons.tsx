@@ -5,162 +5,27 @@ import {
   type DevCardType,
   type PlayerColor,
   type ResourceType,
+  type TerrainType,
 } from '@catanible/shared';
+import { TERRAIN_PALETTES, TerrainEmblem } from './TerrainEmblem';
 
 interface IconProps {
   size?: number;
   className?: string;
 }
 
-export const ResourceIcon: React.FC<IconProps & { type: ResourceType }> = ({
-  type,
-  size = 20,
-  className = '',
-}) => {
-  switch (type) {
-    case 'lumber':
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 32 32"
-          fill="none"
-          className={className}
-          aria-hidden="true"
-        >
-          {/* Back pine log */}
-          <rect x="6" y="7" width="18" height="7" rx="3.5" fill="#6b3e1b" stroke="#3e220d" strokeWidth="1.5" />
-          <circle cx="20.5" cy="10.5" r="2.6" fill="#e6be8a" stroke="#3e220d" strokeWidth="1.2" />
-          <circle cx="20.5" cy="10.5" r="1" fill="#8b5a2b" />
-          {/* Bottom left log */}
-          <rect x="4" y="15" width="18" height="7" rx="3.5" fill="#7c4820" stroke="#3e220d" strokeWidth="1.5" />
-          <circle cx="18.5" cy="18.5" r="2.6" fill="#ecc998" stroke="#3e220d" strokeWidth="1.2" />
-          <circle cx="18.5" cy="18.5" r="1" fill="#8b5a2b" />
-          {/* Front right log */}
-          <rect x="10" y="18" width="18" height="7" rx="3.5" fill="#8f5426" stroke="#3e220d" strokeWidth="1.5" />
-          <circle cx="24.5" cy="21.5" r="2.6" fill="#f3d5a5" stroke="#3e220d" strokeWidth="1.2" />
-          <circle cx="24.5" cy="21.5" r="1" fill="#8b5a2b" />
-          {/* Bark grain lines */}
-          <path d="M8 10.5h7M6 18.5h7M12 21.5h7" stroke="#4a2a10" strokeWidth="1.1" strokeLinecap="round" />
-        </svg>
-      );
+const RESOURCE_TERRAIN: Record<ResourceType, TerrainType> = {
+  lumber: 'forest', brick: 'hills', wool: 'pasture', grain: 'fields', ore: 'mountains',
+};
 
-    case 'brick':
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 32 32"
-          fill="none"
-          className={className}
-          aria-hidden="true"
-        >
-          {/* Bottom row */}
-          <rect x="3" y="18" width="12" height="7" rx="1.2" fill="#c84b31" stroke="#6d2314" strokeWidth="1.5" />
-          <rect x="17" y="18" width="12" height="7" rx="1.2" fill="#b84027" stroke="#6d2314" strokeWidth="1.5" />
-          {/* Middle row */}
-          <rect x="9" y="11" width="14" height="7" rx="1.2" fill="#dc5a3e" stroke="#6d2314" strokeWidth="1.5" />
-          {/* Top brick */}
-          <rect x="5" y="5" width="12" height="6" rx="1.2" fill="#e56b50" stroke="#6d2314" strokeWidth="1.5" />
-          {/* Highlights */}
-          <path d="M5 19.8h8M19 19.8h8M11 12.8h10M7 6.8h8" stroke="#f6a895" strokeWidth="1.1" strokeLinecap="round" />
-        </svg>
-      );
-
-    case 'wool':
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 32 32"
-          fill="none"
-          className={className}
-          aria-hidden="true"
-        >
-          {/* Legs */}
-          <rect x="10" y="22" width="2.6" height="5" rx="1.2" fill="#3a332c" />
-          <rect x="19" y="22" width="2.6" height="5" rx="1.2" fill="#3a332c" />
-          {/* Fluffy fleece body */}
-          <path
-            d="M9.5 22.5c-2.6 0-4.5-1.8-4.5-4.1 0-1.6.9-3 2.3-3.7-.2-.5-.3-1-.3-1.6 0-2.5 2.1-4.5 4.7-4.5.8 0 1.6.2 2.3.6.8-1 2-1.7 3.5-1.7 2.2 0 4 1.5 4.4 3.5 1.8.6 3.1 2.2 3.1 4.1 0 1.4-.7 2.7-1.8 3.5.3.5.4 1 .4 1.6 0 1.8-1.5 3.3-3.4 3.3H9.5Z"
-            fill="#ffffff"
-            stroke="#5a5248"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-          />
-          {/* Ears */}
-          <ellipse cx="22.8" cy="14" rx="2.6" ry="1.4" transform="rotate(-20 22.8 14)" fill="#4a4036" />
-          {/* Head */}
-          <ellipse cx="23.5" cy="16.8" rx="4.2" ry="3.8" fill="#4a4036" stroke="#2d2620" strokeWidth="1.3" />
-          {/* Top wool puff */}
-          <circle cx="22.6" cy="13.5" r="2.1" fill="#ffffff" stroke="#5a5248" strokeWidth="1" />
-          {/* Eyes */}
-          <circle cx="22.4" cy="16.4" r="0.75" fill="#ffffff" />
-          <circle cx="25" cy="16.4" r="0.75" fill="#ffffff" />
-          {/* Cute nose */}
-          <path d="M23.2 18.6c.4.3.8.3 1.2 0" stroke="#e2b4a8" strokeWidth="1.1" strokeLinecap="round" />
-        </svg>
-      );
-
-    case 'grain':
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 32 32"
-          fill="none"
-          className={className}
-          aria-hidden="true"
-        >
-          {/* Stalks */}
-          <path
-            d="M16 27V8M16 25c-2.2-4.5-4.5-8.5-6.5-14M16 25c2.2-4.5 4.5-8.5 6.5-14"
-            stroke="#9a6b0c"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          {/* Tie */}
-          <rect x="12.5" y="20" width="7" height="2.4" rx="1.2" fill="#b45309" stroke="#78350f" strokeWidth="1" />
-          {/* Center wheat head */}
-          <ellipse cx="16" cy="6.5" rx="2.2" ry="3" fill="#f5b82e" stroke="#855806" strokeWidth="1.2" />
-          <ellipse cx="14.1" cy="10.2" rx="1.9" ry="2.6" transform="rotate(-24 14.1 10.2)" fill="#facc48" stroke="#855806" strokeWidth="1.1" />
-          <ellipse cx="17.9" cy="10.2" rx="1.9" ry="2.6" transform="rotate(24 17.9 10.2)" fill="#facc48" stroke="#855806" strokeWidth="1.1" />
-          <ellipse cx="14.1" cy="14.4" rx="1.9" ry="2.5" transform="rotate(-24 14.1 14.4)" fill="#f5b82e" stroke="#855806" strokeWidth="1.1" />
-          <ellipse cx="17.9" cy="14.4" rx="1.9" ry="2.5" transform="rotate(24 17.9 14.4)" fill="#f5b82e" stroke="#855806" strokeWidth="1.1" />
-          {/* Side heads */}
-          <ellipse cx="9.2" cy="10.8" rx="1.8" ry="2.6" transform="rotate(-22 9.2 10.8)" fill="#facc48" stroke="#855806" strokeWidth="1.1" />
-          <ellipse cx="22.8" cy="10.8" rx="1.8" ry="2.6" transform="rotate(22 22.8 10.8)" fill="#facc48" stroke="#855806" strokeWidth="1.1" />
-        </svg>
-      );
-
-    case 'ore':
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 32 32"
-          fill="none"
-          className={className}
-          aria-hidden="true"
-        >
-          {/* Main faceted boulder */}
-          <polygon
-            points="6,23 4,15 11,7 21,6 28,14 25,24 14,26"
-            fill="#6b7280"
-            stroke="#272b33"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          {/* Light & shadow facets */}
-          <polygon points="11,7 21,6 17,15 8,14" fill="#9ca3af" />
-          <polygon points="17,15 28,14 25,24 14,26" fill="#4b5563" />
-          <polygon points="6,23 8,14 17,15 14,26" fill="#5b6370" />
-          {/* Metallic mineral vein / crystal glints */}
-          <polygon points="13,11 16,9 18,12 15,14" fill="#cbd5e1" />
-          <polygon points="19,17 22,16 23,19 20,20" fill="#e2e8f0" />
-        </svg>
-      );
-  }
+export const ResourceIcon: React.FC<IconProps & { type: ResourceType }> = ({ type, size = 20, className }) => {
+  const terrain = RESOURCE_TERRAIN[type];
+  return (
+    <svg width={size} height={size} viewBox="-48 -39 96 78" className={className} aria-hidden="true" fill="none"
+      stroke={TERRAIN_PALETTES[terrain].ink} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round">
+      <TerrainEmblem terrain={terrain} />
+    </svg>
+  );
 };
 
 export interface ResourceCardProps {
@@ -192,6 +57,8 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
 
   const content = (
     <div
+      data-resource-card={type}
+      data-empty={disabled}
       className={[
         'relative flex flex-col items-center justify-between rounded-xl border-2 select-none transition-all duration-150 shadow-sm',
         dims.box,
@@ -205,7 +72,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
       }}
     >
       <span
-        className={`font-bold tracking-tight leading-none ${dims.label}`}
+        className={`resource-card-label font-bold tracking-tight leading-none ${dims.label}`}
         style={{ color: meta.color }}
       >
         {meta.label}
@@ -217,7 +84,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
 
       {count !== undefined ? (
         <span
-          className={`rounded-full font-extrabold text-white leading-tight shadow-xs ${dims.badge}`}
+          className={`resource-card-count rounded-full font-extrabold text-white leading-tight shadow-xs ${dims.badge}`}
           style={{ backgroundColor: meta.color }}
         >
           {count}
@@ -234,7 +101,7 @@ export const ResourceCard: React.FC<ResourceCardProps> = ({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className="focus:outline-none"
+        className="rounded-xl"
         aria-label={`${meta.label}${count !== undefined ? ` (${count})` : ''}`}
       >
         {content}

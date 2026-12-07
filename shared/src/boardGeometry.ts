@@ -1,3 +1,4 @@
+import { MAPS, type MapDefinition } from './maps.js';
 import type {
   BoardBounds,
   BoardState,
@@ -44,6 +45,13 @@ export function axialToPixel(q: number, r: number): { x: number; y: number } {
 }
 
 export function getAxialCoordsForMap(mapType: MapType): Array<{ q: number; r: number }> {
+  const map: MapDefinition = MAPS[mapType];
+  if (map.rows) {
+    return map.rows.flatMap(([startQ, cells], r) =>
+      Array.from(cells).flatMap((cell, i) => cell === '#' ? [{ q: startQ + i, r }] : [])
+    );
+  }
+
   const coords: Array<{ q: number; r: number }> = [];
 
   if (mapType === 'expanded56p') {
@@ -77,7 +85,61 @@ function edgeKey(v1: string, v2: string): string {
   return v1 < v2 ? `${v1}|${v2}` : `${v2}|${v1}`;
 }
 
+function locateHarbor(edge: EdgeData, hex: HexTileData) {
+  const midX = (edge.x1 + edge.x2) / 2;
+  const midY = (edge.y1 + edge.y2) / 2;
+  const angle = Math.atan2(midY - hex.y, midX - hex.x);
+  return {
+    edge,
+    angle,
+    x: midX + Math.cos(angle) * 68,
+    y: midY + Math.sin(angle) * 68,
+  };
+}
+
+function chooseCustomHarbors(
+  candidates: ReturnType<typeof locateHarbor>[],
+  count: number,
+  lakes: MapDefinition['lakeHarbors'],
+) {
+  const selected: typeof candidates = [];
+  const occupiedVertices = new Set<string>();
+  const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y);
+
+  function reserve(candidate: (typeof candidates)[number]) {
+    selected.push(candidate);
+    candidate.edge.vertexIds.forEach((id) => occupiedVertices.add(id));
+  }
+
+  for (const [q, r] of lakes ?? []) {
+    const center = axialToPixel(q, r);
+    const candidate = candidates.find((port) =>
+      distance(port, center) < 30 && port.edge.vertexIds.every((id) => !occupiedVertices.has(id))
+    );
+    if (candidate) reserve(candidate);
+  }
+
+  while (selected.length < count) {
+    let best: (typeof candidates)[number] | undefined;
+    let bestSpacing = 0;
+    for (const candidate of candidates) {
+      if (candidate.edge.vertexIds.some((id) => occupiedVertices.has(id))) continue;
+      const spacing = Math.min(...selected.map((port) => distance(port, candidate)));
+      if (spacing > bestSpacing) {
+        best = candidate;
+        bestSpacing = spacing;
+      }
+    }
+    if (!best) break;
+    reserve(best);
+  }
+
+  return selected;
+}
+
 export function createBoardGeometry(mapType: MapType): BoardState {
+  const map: MapDefinition = MAPS[mapType];
   const axialCoords = getAxialCoordsForMap(mapType);
 
   const hexes: Record<string, HexTileData> = {};
@@ -176,6 +238,33 @@ export function createBoardGeometry(mapType: MapType): BoardState {
     hexOrder.push(hexId);
   }
 
+  const causewayVertices = new Set<string>();
+  for (const [start, end] of map.causeways ?? []) {
+    const endpoints = [start, end].map(([q, r, corner]) => {
+      const hex = Object.values(hexes).find((tile) => tile.q === q && tile.r === r);
+      const id = hex?.vertexIds[corner];
+      if (!id) throw new Error(`Invalid causeway endpoint on ${mapType} at ${q},${r} corner ${corner}`);
+      return vertices[id];
+    });
+    const [a, b] = endpoints;
+    const id = `e_${nextEdgeIdx++}`;
+    edges[id] = {
+      id,
+      vertexIds: [a.id, b.id],
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      hexIds: [],
+      adjacentEdgeIds: [],
+      isCauseway: true,
+      road: null,
+    };
+    a.edgeIds.push(id);
+    b.edgeIds.push(id);
+    a.adjacentVertexIds.push(b.id);
+    b.adjacentVertexIds.push(a.id);
+    causewayVertices.add(a.id);
+    causewayVertices.add(b.id);
+  }
+
   // Populate adjacentEdgeIds for all edges
   for (const edge of Object.values(edges)) {
     const adjSet = new Set<string>();
@@ -210,41 +299,29 @@ export function createBoardGeometry(mapType: MapType): BoardState {
     return angleA - angleB;
   });
 
-  const harborTypes =
-    mapType === 'expanded56p' ? EXPANDED_HARBOR_TYPES : CLASSIC_HARBOR_TYPES;
-  const harbors: HarborData[] = [];
+  const harborTypes = map.landHexes > 30
+    ? Array.from({ length: 8 + map.landHexes / 10 }, (_, i) => EXPANDED_HARBOR_TYPES[i % EXPANDED_HARBOR_TYPES.length])
+    : map.landHexes === 30 ? EXPANDED_HARBOR_TYPES : CLASSIC_HARBOR_TYPES;
+  const candidates = coastalEdges
+    .filter((edge) => edge.vertexIds.every((id) => !causewayVertices.has(id)))
+    .map((edge) => locateHarbor(edge, hexes[edge.hexIds[0]]));
+  const harborLocations = map.rows
+    ? chooseCustomHarbors(candidates, harborTypes.length, map.lakeHarbors)
+    : harborTypes.map((_, i) => candidates[Math.floor(i * candidates.length / harborTypes.length)]);
 
-  for (let i = 0; i < harborTypes.length; i++) {
-    const edgeIdx = Math.floor((i * coastalEdges.length) / harborTypes.length);
-    const edge = coastalEdges[edgeIdx];
-    const h = hexes[edge.hexIds[0]];
-    const midX = (edge.x1 + edge.x2) / 2;
-    const midY = (edge.y1 + edge.y2) / 2;
-
-    const dx = midX - h.x;
-    const dy = midY - h.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = dx / len;
-    const ny = dy / len;
-
-    const hx = midX + nx * 68;
-    const hy = midY + ny * 68;
-    const angle = Math.atan2(ny, nx);
-    const portType = harborTypes[i];
-
-    harbors.push({
+  const harbors: HarborData[] = harborLocations.map(({ edge, x, y, angle }, i) => {
+    const type = harborTypes[i];
+    for (const vertexId of edge.vertexIds) vertices[vertexId].port = type;
+    return {
       id: `harbor_${i}`,
-      type: portType,
+      type,
       edgeId: edge.id,
-      vertexIds: [edge.vertexIds[0], edge.vertexIds[1]],
-      x: hx,
-      y: hy,
+      vertexIds: edge.vertexIds,
+      x,
+      y,
       angle,
-    });
-
-    vertices[edge.vertexIds[0]].port = portType;
-    vertices[edge.vertexIds[1]].port = portType;
-  }
+    };
+  });
 
   // Compute bounds with padding for harbors
   let minX = Infinity;

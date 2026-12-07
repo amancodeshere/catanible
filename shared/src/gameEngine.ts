@@ -1,3 +1,4 @@
+import { MAPS } from './maps.js';
 import { generateBoard, shuffleArray } from './boardGenerator.js';
 import {
   BUILD_COSTS,
@@ -86,14 +87,16 @@ function dicePairForSum(sum: number): [number, number] {
 }
 
 function createDevDeck(mapType: GameSettings['mapType']): DevCardType[] {
+  const size = MAPS[mapType].landHexes;
   const counts: Record<DevCardType, number> =
-    mapType === 'expanded56p'
+    size >= 30
       ? { knight: 20, victoryPoint: 5, roadBuilding: 3, yearOfPlenty: 3, monopoly: 3 }
       : { knight: 14, victoryPoint: 5, roadBuilding: 2, yearOfPlenty: 2, monopoly: 2 };
 
   const deck: DevCardType[] = [];
   for (const [type, count] of Object.entries(counts) as Array<[DevCardType, number]>) {
-    for (let i = 0; i < count; i++) {
+    const stock = size > 30 ? Math.round(count * (1 + (size - 30) / 120)) : count;
+    for (let i = 0; i < stock; i++) {
       deck.push(type);
     }
   }
@@ -101,7 +104,8 @@ function createDevDeck(mapType: GameSettings['mapType']): DevCardType[] {
 }
 
 function createInitialBank(mapType: GameSettings['mapType']): ResourceMap {
-  const perResource = mapType === 'expanded56p' ? 24 : 19;
+  const size = MAPS[mapType].landHexes;
+  const perResource = size >= 30 ? 24 + (size - 30) / 5 : 19;
   return {
     lumber: perResource,
     brick: perResource,
@@ -634,11 +638,9 @@ export function applyAction(
       nextState.stats.totalRolls += 1;
       nextState.stats.diceCounts[sum] = (nextState.stats.diceCounts[sum] ?? 0) + 1;
 
-      addLog(nextState, 'roll', `${player.name} rolled ${sum} (${d1} + ${d2}).`, player.id, {
-        dice: [d1, d2],
-      });
-
+      const rollMessage = `${player.name} rolled ${sum} (${d1} + ${d2}).`;
       if (sum === 7) {
+        addLog(nextState, 'roll', rollMessage, player.id, { dice: [d1, d2] });
         let anyMustDiscard = false;
         for (const p of nextState.players) {
           const total = totalResources(p.resources);
@@ -720,6 +722,14 @@ export function applyAction(
         // Else (>1 players owed and totalDemand > stock): nobody gets this resource
       }
 
+      const production: Record<string, ResourceMap> = {};
+      for (const event of nextState.lastRollEvents) {
+        production[event.playerId] ??= EMPTY_RESOURCES();
+        production[event.playerId][event.resource] += event.amount;
+      }
+      const blockedTerrain = Object.values(nextState.board.hexes)
+        .find((hex) => hex.hasRobber && hex.numberToken === sum)?.terrain;
+      addLog(nextState, 'roll', rollMessage, player.id, { dice: [d1, d2], production, blockedTerrain });
       nextState.phase = 'MAIN';
       return { state: nextState };
     }

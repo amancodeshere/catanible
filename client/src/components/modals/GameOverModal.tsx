@@ -80,7 +80,7 @@ export const GameOverModal: React.FC = () => {
               </div>
               <h2
                 className="text-2xl sm:text-3xl font-black leading-tight"
-                style={{ fontFamily: "'Nunito', sans-serif" }}
+                style={{ fontFamily: 'var(--font-display)' }}
               >
                 {winner.name} Wins!
               </h2>
