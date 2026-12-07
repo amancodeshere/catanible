@@ -5,7 +5,6 @@ import { useGameStore } from '../store/gameStore';
 import { HexBoard } from '../components/board/HexBoard';
 import { TopBar } from '../components/hud/TopBar';
 import { PlayerCardsPanel } from '../components/hud/PlayerCardsPanel';
-import { ActiveTradesStrip } from '../components/hud/ActiveTradesStrip';
 import { BankPanel } from '../components/hud/BankPanel';
 import { GameLogChat } from '../components/hud/GameLogChat';
 import { BottomActionBar } from '../components/hud/BottomActionBar';
@@ -233,8 +232,7 @@ export const GamePage: React.FC = () => {
         </main>
 
         <aside id="game-sidebar" className="game-sidebar" data-open={sidebarOpen} aria-label="Players and activity">
-          <ActiveTradesStrip />
-          <GameLogChat sidebarOpen={sidebarOpen} />
+          <GameLogChat sidebarOpen={sidebarOpen} openTrades={openTrades} />
           <BankPanel />
           <PlayerCardsPanel />
         </aside>

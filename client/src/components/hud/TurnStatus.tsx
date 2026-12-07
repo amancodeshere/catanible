@@ -42,7 +42,7 @@ function getPhasePrompt(gameState: ClientGameState, myPlayerId: string | null, b
         SETUP_SETTLEMENT_2: 'Placing a settlement',
         SETUP_ROAD_1: 'Placing a road',
         SETUP_ROAD_2: 'Placing a road',
-        PRE_ROLL: 'Ready to roll',
+        PRE_ROLL: activePlayer?.isBot ? 'Ready to roll' : 'Auto-roll pending',
         MOVE_ROBBER: 'Moving the robber',
         STEAL: 'Choosing a player to steal from',
         MAIN: 'Building or trading',
@@ -64,7 +64,7 @@ function getPhasePrompt(gameState: ClientGameState, myPlayerId: string | null, b
     case 'SETUP_ROAD_2':
       return { text: 'Place an adjoining road', highlight: 'myTurn' };
     case 'PRE_ROLL':
-      return { text: 'Roll the dice', highlight: 'myTurn' };
+      return { text: 'Roll now or wait for auto-roll', highlight: 'myTurn' };
     case 'MOVE_ROBBER':
       return { text: 'Choose a tile for the robber', highlight: 'action' };
     case 'STEAL':

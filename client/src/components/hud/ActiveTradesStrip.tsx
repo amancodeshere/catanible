@@ -1,5 +1,5 @@
 import React from 'react';
-import { PLAYER_COLOR_HEX, RESOURCES, canAfford, type ResourceMap } from '@catanible/shared';
+import { PLAYER_COLOR_HEX, RESOURCES, canAfford, type ClientGameState, type ResourceMap } from '@catanible/shared';
 import { ArrowRight, Check, RefreshCw, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { ResourceIcon } from '../icons/ResourceIcons';
@@ -24,7 +24,7 @@ function renderResourceList(map: ResourceMap) {
   );
 }
 
-export const ActiveTradesStrip: React.FC = () => {
+export function ActiveTradesStrip({ openTrades }: { openTrades: ClientGameState['activeTrades'] }) {
   const gameState = useGameStore((s) => s.gameState);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const respondTrade = useGameStore((s) => s.respondTrade);
@@ -34,11 +34,8 @@ export const ActiveTradesStrip: React.FC = () => {
 
   if (!gameState) return null;
 
-  const openTrades = gameState.activeTrades.filter((t) => t.status === 'open');
-  if (openTrades.length === 0) return null;
-
   return (
-    <div className="game-offers catan-scroll">
+    <div className="game-feed-scroll game-offers catan-scroll" tabIndex={0} aria-label="Open trade offers">
       {openTrades.map((offer) => {
         const proposer = gameState.players.find((p) => p.id === offer.fromPlayerId);
         const proposerColor = proposer ? PLAYER_COLOR_HEX[proposer.color].fill : '#94a3b8';
@@ -173,4 +170,4 @@ export const ActiveTradesStrip: React.FC = () => {
       })}
     </div>
   );
-};
+}

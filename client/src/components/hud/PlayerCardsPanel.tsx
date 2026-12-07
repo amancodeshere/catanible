@@ -10,14 +10,14 @@ export function PlayerCardsPanel() {
   if (!gameState) return null;
 
   return (
-    <ul className="game-players catan-scroll" aria-label="Players">
+    <ul className="game-players" aria-label="Players">
       {gameState.players.map((player) => {
         const palette = PLAYER_COLOR_HEX[player.color];
         const isActive = player.id === gameState.activePlayerId;
         const isMe = player.id === myPlayerId;
         const discarding = gameState.phase === 'DISCARD' && player.mustDiscardCount > 0 && !player.hasDiscarded;
         return (
-          <li key={player.id} className="game-player" data-active={isActive} data-local={isMe}>
+          <li key={player.id} className="game-player" data-active={isActive} data-local={isMe} aria-current={isActive || undefined}>
             <div className="game-player-info">
               <div className="game-player-name">
                 <strong title={player.name}>{player.name}</strong>
@@ -28,10 +28,11 @@ export function PlayerCardsPanel() {
                 <div className="game-player-avatar" style={{ borderColor: palette.fill }} aria-hidden="true">{player.avatar}</div>
                 <strong>{player.visibleVP} <small>VP</small></strong>
                 {isMe && gameState.myHiddenVP > 0 && <small title="Your hidden points">+{gameState.myHiddenVP}</small>}
+                {discarding && (
+                  <small className="game-player-state" title={`Discarding ${player.mustDiscardCount}`}
+                    aria-label={`Discarding ${player.mustDiscardCount} cards`}>−{player.mustDiscardCount}</small>
+                )}
               </div>
-              {(discarding || isActive) && (
-                <small className="game-player-state">{discarding ? `Discarding ${player.mustDiscardCount}` : 'Turn'}</small>
-              )}
             </div>
             <div className="game-player-stats">
               <span className="game-player-card" data-kind="resource" title="Resource cards" aria-label={`Resource cards: ${player.resourceCount}`}>

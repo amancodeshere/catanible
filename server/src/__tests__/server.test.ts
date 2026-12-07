@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { io as ioc, type Socket } from 'socket.io-client';
 import type {
@@ -13,6 +14,10 @@ import type {
 import { createServer } from '../index.js';
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+function nextGameState(socket: ClientSocket): Promise<ClientGameState> {
+  return new Promise((resolve) => socket.once('game:state', resolve));
+}
 
 describe('Catanible Server Integration', () => {
   let baseUrl = '';
@@ -150,4 +155,96 @@ describe('Catanible Server Integration', () => {
     expect(chatMsg.playerName).toBe('TestSettler');
     expect(chatMsg.text).toBe('Good luck everyone!');
   });
+
+  it('auto-rolls after five seconds in unlimited games and cancels the timer after a manual roll', async () => {
+    const [host, guest] = [0, 1].map((): ClientSocket => ioc(baseUrl, {
+      transports: ['websocket'],
+      forceNew: true,
+    }));
+    sockets.push(host, guest);
+    try {
+      await Promise.all([host, guest].map((socket) =>
+        new Promise<void>((resolve) => socket.once('connect', resolve))));
+
+      const created = new Promise<string>((resolve) => host.once('room:joined', ({ code }) => resolve(code)));
+      host.emit('room:create', {
+        playerName: 'Auto Roll Host', avatar: '🦊', playerToken: 'auto-roll-host',
+        settings: { isPrivate: true, turnSpeed: 'unlimited' },
+      });
+      const joined = new Promise<void>((resolve) => guest.once('room:joined', () => resolve()));
+      guest.emit('room:join', {
+        code: await created, playerName: 'Auto Roll Guest', avatar: '🐺', playerToken: 'auto-roll-guest',
+      });
+      await joined;
+      const ready = new Promise<void>((resolve) => {
+        const onRoomState: ServerToClientEvents['room:state'] = (room) => {
+          if (!room.players.some((player) => !player.isHost && player.ready)) return;
+          guest.off('room:state', onRoomState);
+          resolve();
+        };
+        guest.on('room:state', onRoomState);
+      });
+      guest.emit('room:toggleReady');
+      await ready;
+
+      const nextStates = () => Promise.all([nextGameState(host), nextGameState(guest)]);
+      let updates = nextStates();
+      host.emit('room:startGame');
+      let [hostState, guestState] = await updates;
+      const activeSocket = () => hostState.activePlayerId === hostState.myPlayerId ? host : guest;
+      const activeState = () => activeSocket() === host ? hostState : guestState;
+      expect(hostState.turnDeadline).toBeNull();
+
+      for (let step = 0; step < 8; step++) {
+        const { legalRoadEdgeIds, legalSettlementVertexIds } = activeState().legalActions;
+        updates = nextStates();
+        if (legalSettlementVertexIds.length) {
+          activeSocket().emit('game:placeSettlement', { vertexId: legalSettlementVertexIds[0] });
+        } else {
+          activeSocket().emit('game:placeRoad', { edgeId: legalRoadEdgeIds[0] });
+        }
+        [hostState, guestState] = await updates;
+      }
+
+      expect(hostState.phase).toBe('PRE_ROLL');
+      expect(hostState.stats.totalRolls).toBe(0);
+      const deadline = hostState.turnDeadline!;
+      expect(deadline - Date.now()).toBeGreaterThan(4700);
+      expect(deadline - Date.now()).toBeLessThanOrEqual(5000);
+      [hostState, guestState] = await nextStates();
+      expect(Date.now()).toBeGreaterThanOrEqual(deadline);
+      expect(hostState.stats.totalRolls).toBe(1);
+      expect(guestState.lastDice).toEqual(hostState.lastDice);
+      expect(hostState.turnDeadline).toBeNull();
+
+      if (hostState.phase === 'MOVE_ROBBER') {
+        updates = nextStates();
+        activeSocket().emit('game:moveRobber', { hexId: activeState().legalActions.legalRobberHexIds[0] });
+        [hostState, guestState] = await updates;
+      }
+      if (hostState.phase === 'STEAL') {
+        updates = nextStates();
+        activeSocket().emit('game:stealFrom', { targetPlayerId: activeState().stealCandidates[0] });
+        [hostState, guestState] = await updates;
+      }
+      updates = nextStates();
+      activeSocket().emit('game:endTurn');
+      [hostState, guestState] = await updates;
+      expect(hostState.phase).toBe('PRE_ROLL');
+      const manualDeadline = hostState.turnDeadline!;
+      updates = nextStates();
+      activeSocket().emit('game:rollDice');
+      [hostState, guestState] = await updates;
+      expect(Date.now()).toBeLessThan(manualDeadline);
+      expect(hostState.stats.totalRolls).toBe(2);
+
+      const unexpectedState = vi.fn();
+      host.on('game:state', unexpectedState);
+      await delay(manualDeadline - Date.now() + 100);
+      expect(unexpectedState).not.toHaveBeenCalled();
+    } finally {
+      host.disconnect();
+      guest.disconnect();
+    }
+  }, 15000);
 });

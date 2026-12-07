@@ -1,26 +1,33 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, TERRAIN_TO_RESOURCE } from '@catanible/shared';
+import { PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, TERRAIN_TO_RESOURCE, type ClientGameState } from '@catanible/shared';
 import { MessageSquare, ScrollText, Send } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { DiceFace, ResourceIcon } from '../icons/ResourceIcons';
+import { ActiveTradesStrip } from './ActiveTradesStrip';
 
-export function GameLogChat({ sidebarOpen }: { sidebarOpen: boolean }) {
+export function GameLogChat({ sidebarOpen, openTrades }: {
+  sidebarOpen: boolean;
+  openTrades: ClientGameState['activeTrades'];
+}) {
   const gameState = useGameStore((s) => s.gameState);
   const myPlayerId = useGameStore((s) => s.myPlayerId);
   const chatMessages = useGameStore((s) => s.chatMessages);
   const sendChat = useGameStore((s) => s.sendChat);
 
   const [chatInput, setChatInput] = useState('');
+  const [hiddenThroughTradeId, setHiddenThroughTradeId] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement | null>(null);
   const chatRef = useRef<HTMLDivElement | null>(null);
   const logs = gameState?.logs ?? [];
   const lastLog = logs[logs.length - 1]?.id;
   const lastChat = chatMessages[chatMessages.length - 1]?.id;
+  const latestTradeId = openTrades.at(-1)?.id ?? null;
+  const showingOffers = latestTradeId !== null && latestTradeId !== hiddenThroughTradeId;
 
   useEffect(() => {
     const feed = logRef.current;
     if (feed) feed.scrollTop = feed.scrollHeight;
-  }, [lastLog, sidebarOpen]);
+  }, [lastLog, sidebarOpen, showingOffers]);
 
   useEffect(() => {
     const feed = chatRef.current;
@@ -38,8 +45,17 @@ export function GameLogChat({ sidebarOpen }: { sidebarOpen: boolean }) {
   return (
     <div className="game-feeds">
       <section className="game-feed" aria-label="Activity">
-        <h2><ScrollText size={15} aria-hidden="true" /> Activity</h2>
-        <div ref={logRef} className="game-feed-scroll catan-scroll">
+        <div className="game-feed-header">
+          <h2><ScrollText size={15} aria-hidden="true" /> Activity</h2>
+          {latestTradeId && (
+            <button type="button" aria-pressed={showingOffers}
+              onClick={() => setHiddenThroughTradeId(showingOffers ? latestTradeId : null)}>
+              Offers ({openTrades.length})
+            </button>
+          )}
+        </div>
+        {showingOffers && <ActiveTradesStrip openTrades={openTrades} />}
+        <div ref={logRef} hidden={showingOffers} className="game-feed-scroll catan-scroll" tabIndex={0} aria-label="Activity history">
           {logs.length === 0 ? (
             <div className="game-feed-empty">
               No activity yet
@@ -91,8 +107,8 @@ export function GameLogChat({ sidebarOpen }: { sidebarOpen: boolean }) {
         </div>
       </section>
       <section className="game-feed" aria-label="Chat">
-        <h2><MessageSquare size={15} aria-hidden="true" /> Chat</h2>
-        <div ref={chatRef} className="game-feed-scroll catan-scroll">
+        <div className="game-feed-header"><h2><MessageSquare size={15} aria-hidden="true" /> Chat</h2></div>
+        <div ref={chatRef} className="game-feed-scroll catan-scroll" tabIndex={0} aria-label="Chat history">
             {chatMessages.length === 0 ? (
               <div className="game-feed-empty">
                 No messages yet

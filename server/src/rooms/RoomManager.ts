@@ -56,6 +56,7 @@ const BOT_PROFILES: Array<{ name: string; avatar: string }> = [
 ];
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const AUTO_ROLL_SECONDS = 5;
 
 function buildRandomDiscard(player: PlayerState): ResourceMap {
   const discard = EMPTY_RESOURCES();
@@ -1016,20 +1017,24 @@ export class RoomManager {
 
   private refreshTurnTimer(room: InternalRoom): void {
     this.clearTurnTimer(room.code);
-    if (!room.game || room.game.phase === 'GAME_OVER') return;
+    const game = room.game;
+    if (!game || game.phase === 'GAME_OVER') return;
 
-    const seconds = TURN_SPEED_SECONDS[room.settings.turnSpeed];
-    if (!seconds || seconds <= 0) {
-      room.game.turnDeadline = null;
+    const humanCanRoll = game.phase === 'PRE_ROLL' &&
+      game.players.some((player) => player.id === game.activePlayerId && !player.isBot);
+    const seconds = humanCanRoll ? AUTO_ROLL_SECONDS : TURN_SPEED_SECONDS[room.settings.turnSpeed];
+    if (seconds <= 0) {
+      game.turnDeadline = null;
       return;
     }
 
-    room.game.turnDeadline = Date.now() + seconds * 1000;
-    const expectedTurn = room.game.turnNumber;
-    const expectedPhase = room.game.phase;
-    const expectedActive = room.game.activePlayerId;
+    game.turnDeadline = Date.now() + seconds * 1000;
+    const expectedTurn = game.turnNumber;
+    const expectedPhase = game.phase;
+    const expectedActive = game.activePlayerId;
 
     const timer = setTimeout(() => {
+      if (this.turnTimers.get(room.code) !== timer) return;
       this.turnTimers.delete(room.code);
       const currentRoom = this.rooms.get(room.code);
       if (!currentRoom || !currentRoom.game) return;
