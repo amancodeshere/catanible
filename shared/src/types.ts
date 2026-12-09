@@ -182,6 +182,8 @@ export interface TradeOffer {
   responses: Record<string, 'pending' | 'accepted' | 'declined'>;
   status: 'open' | 'completed' | 'cancelled';
   createdAt: number;
+  autoDeclinedPlayerIds?: string[];
+  declinedOnTurn?: number;
   counterOfId?: string;
 }
 

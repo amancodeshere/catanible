@@ -532,10 +532,12 @@ function declineUnaffordableTrades(state: GameState): void {
       const recipient = state.players.find((player) => player.id === playerId);
       if (recipient && canAfford(recipient.resources, offer.want)) continue;
       offer.responses[playerId] = 'declined';
+      (offer.autoDeclinedPlayerIds ??= []).push(playerId);
       declined = true;
     }
     if (declined && Object.values(offer.responses).every((response) => response === 'declined')) {
       offer.status = 'cancelled';
+      offer.declinedOnTurn = state.turnNumber;
       addLog(state, 'trade', 'A trade was declined because no recipient had the requested cards.');
     }
   }
@@ -1311,6 +1313,7 @@ function applyGameAction(
       trade.responses[action.playerId] = action.response;
       if (Object.values(trade.responses).every((r) => r === 'declined')) {
         trade.status = 'cancelled';
+        trade.declinedOnTurn = nextState.turnNumber;
       }
       return { state: nextState };
     }
@@ -1462,7 +1465,12 @@ export function toClientGameState(
     lastRollEvents: state.lastRollEvents,
     bank: { ...state.bank },
     devDeckCount: state.devDeck.length,
-    activeTrades: state.activeTrades,
+    activeTrades: state.activeTrades.map(({ autoDeclinedPlayerIds, ...offer }) => ({
+      ...offer,
+      ...(viewerPlayerId && autoDeclinedPlayerIds?.includes(viewerPlayerId)
+        ? { autoDeclinedPlayerIds: [viewerPlayerId] }
+        : {}),
+    })),
     stealCandidates: state.stealCandidates,
     roadBuildingRemaining: state.roadBuildingRemaining,
     playedDevCardThisTurn: state.playedDevCardThisTurn,

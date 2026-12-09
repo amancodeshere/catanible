@@ -45,6 +45,7 @@ export const GamePage: React.FC = () => {
   const [bankStart, setBankStart] = useState<{ receive?: ResourceType } | null>(null);
   const [tradeView, setTradeView] = useState<{ listKey: string; selectedId: string | null } | null>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
+  const handRef = useRef<HTMLDivElement>(null);
   const isMyTurn = Boolean(gameState && gameState.activePlayerId === myPlayerId);
 
   useEffect(() => {
@@ -205,14 +206,15 @@ export const GamePage: React.FC = () => {
   const lastRoll = gameState.lastDice ? [...gameState.logs].reverse().find((entry) => entry.type === 'roll') : undefined;
   const rollId = lastRoll?.id;
   const priorityForMe = (offer: ClientGameState['activeTrades'][number]) => myPlayerId ? tradePriority(offer, myPlayerId) : 0;
-  const openTrades = gameState.phase === 'MAIN' ? gameState.activeTrades
-    .filter((trade) => priorityForMe(trade) > 0)
-    .sort((left, right) => priorityForMe(right) - priorityForMe(left) || right.createdAt - left.createdAt) : [];
-  const firstOffer = openTrades[0];
+  const visibleTrades = gameState.phase === 'MAIN' ? gameState.activeTrades
+    .filter((trade) => trade.status === 'open' || trade.declinedOnTurn === gameState.turnNumber)
+    .sort((left, right) => priorityForMe(right) - priorityForMe(left) ||
+      Number(right.status === 'open') - Number(left.status === 'open') || right.createdAt - left.createdAt) : [];
+  const firstOffer = visibleTrades[0];
   const offerListKey = firstOffer ? `${gameState.gameId}:${firstOffer.id}:${priorityForMe(firstOffer)}` : '';
   const currentTradeView = tradeView?.listKey === offerListKey ? tradeView : null;
   const selectedOffer = currentTradeView?.selectedId === null ? null
-    : openTrades.find(({ id }) => id === currentTradeView?.selectedId) ?? firstOffer ?? null;
+    : visibleTrades.find(({ id }) => id === currentTradeView?.selectedId) ?? firstOffer ?? null;
   const tradePrompt = firstOffer && priorityForMe(firstOffer) >= 2
     ? priorityForMe(firstOffer) === 3 ? 'A player accepted your trade. Confirm to complete it.'
       : `Trade offer from ${gameState.players.find(({ id }) => id === firstOffer.fromPlayerId)?.name ?? 'a player'}.`
@@ -248,7 +250,7 @@ export const GamePage: React.FC = () => {
           <BoardNotice game={gameState} lastRoll={lastRoll} />
           <span className="sr-only" role="status" aria-atomic="true">{tradePrompt}</span>
           {activeModal === 'none' && (
-            <TradeOffers offers={openTrades} selected={selectedOffer}
+            <TradeOffers offers={visibleTrades} selected={selectedOffer}
               onSelect={(id) => setTradeView({ listKey: offerListKey, selectedId: id })}
               onClose={() => setTradeView({ listKey: offerListKey, selectedId: null })} />
           )}
@@ -258,14 +260,14 @@ export const GamePage: React.FC = () => {
             onClick={() => setSidebarOpen((open) => !open)}>
             {sidebarOpen ? <X size={17} /> : <PanelRight size={17} />}
             {sidebarOpen ? 'Close' : 'Players & log'}
-            {!sidebarOpen && openTrades.length > 0 && (
-              <span className="game-trade-count" aria-label={`${openTrades.length} open trades`}>{openTrades.length}</span>
+            {!sidebarOpen && visibleTrades.length > 0 && (
+              <span className="game-trade-count" aria-label={`${visibleTrades.length} trade offers`}>{visibleTrades.length}</span>
             )}
           </button>
         </main>
 
         <aside id="game-sidebar" className="game-sidebar" data-open={sidebarOpen} aria-label="Players and activity">
-          <GameLogChat sidebarOpen={sidebarOpen} tradeCount={openTrades.length}
+          <GameLogChat sidebarOpen={sidebarOpen} tradeCount={visibleTrades.length}
             onShowTrades={() => { setTradeView(null); setSidebarOpen(false); }} />
           <BankPanel onTrade={(receive) => {
             setSidebarOpen(false);
@@ -277,14 +279,14 @@ export const GamePage: React.FC = () => {
         </aside>
       </div>
 
-      <BottomActionBar rollId={rollId} onTradeCard={(resource) => {
+      <BottomActionBar rollId={rollId} handRef={handRef} onTradeCard={(resource) => {
         if (activeModal !== 'trade') {
           setBuildMode('none');
           setActiveModal('trade');
         }
         setHandPick({ resource });
       }} />
-      {activeModal === 'trade' && <TradeModal handPick={handPick} bankStart={bankStart} onHandPickConsumed={() => setHandPick(null)} />}
+      {activeModal === 'trade' && <TradeModal handRef={handRef} handPick={handPick} bankStart={bankStart} onHandPickConsumed={() => setHandPick(null)} />}
 
       {/* Conditional Phase Modals */}
       {showDiscardModal && <DiscardModal />}

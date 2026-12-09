@@ -932,6 +932,9 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     state = applyAction(state, offer).state;
     const [first, second] = state.activeTrades;
     expect(first.responses).toEqual({ p2: 'declined', p3: 'pending', p4: 'declined' });
+    expect(first.autoDeclinedPlayerIds).toEqual(['p2', 'p4']);
+    expect(toClientGameState(state, 'p2').activeTrades[0].autoDeclinedPlayerIds).toEqual(['p2']);
+    expect(toClientGameState(state, 'p3').activeTrades[0].autoDeclinedPlayerIds).toBeUndefined();
     for (const trade of [first, second]) {
       state = applyAction(state, { type: 'RESPOND_TRADE', playerId: 'p3', tradeId: trade.id, response: 'accepted' }).state;
     }
@@ -940,10 +943,14 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     expect(completed.state.activeTrades[1].status).toBe('completed');
     expect(completed.state.activeTrades[0].status).toBe('cancelled');
     expect(completed.state.activeTrades[0].responses.p3).toBe('declined');
+    expect(completed.state.activeTrades[0].declinedOnTurn).toBe(state.turnNumber);
     expect(completed.state.logs.at(-1)?.message).toMatch(/no recipient/i);
 
     const tooLarge = applyAction(completed.state, { ...offer, want: { ...EMPTY_RESOURCES(), brick: 2 } });
     expect(tooLarge.state.activeTrades.at(-1)?.status).toBe('cancelled');
+    expect(toClientGameState(tooLarge.state, 'p4').activeTrades.at(-1)).toMatchObject({
+      status: 'cancelled', declinedOnTurn: state.turnNumber, autoDeclinedPlayerIds: ['p4'],
+    });
   });
 
   it('END_TURN advances turnNumber, resets playedDevCardThisTurn, and cancels open trades', () => {

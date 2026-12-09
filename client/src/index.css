@@ -1202,7 +1202,7 @@
 .game-offer-exchange > div { display: grid; grid-template-columns: 75px minmax(0, 1fr); gap: 5px; align-items: center; min-height: 44px; }
 .game-offer-exchange > div > strong { color: #3d5650; font-size: 13px; }
 .game-offer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px 9px; }
-.game-offer-actions button, .game-offer-actions select {
+.game-offer-actions button {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1215,12 +1215,35 @@
   font-size: 13px;
   font-weight: 800;
 }
-.game-offer-actions select { display: block; flex: 1 1 90px; min-width: 0; }
-.game-offer-actions button:enabled, .game-offer-actions select { cursor: pointer; }
+.game-offer-actions button:enabled { cursor: pointer; }
 .game-offer-actions button:enabled:hover { background: #efe0bc; }
 .game-offer-actions .game-primary { color: #fff9e9; background: #245b65; border-color: #1e4b59; }
 .game-offer-actions .game-primary:hover:enabled { background: #174654; }
 .game-offer-actions .game-primary:disabled { opacity: .55; }
+.game-trade-profiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 110px);
+  gap: 4px;
+  padding: 4px 10px;
+}
+.game-trade-profile {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px 3px;
+  border: 1px solid #96b7aa;
+  border-radius: 6px;
+  background: #e2efe2;
+  color: #214238;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.game-trade-profile:enabled:hover { background: #cce7dc; border-color: #437b66; }
+.game-trade-profile:disabled { cursor: default; opacity: .55; }
+.game-trade-profile > span:last-child { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-offer-error { padding-inline: 10px; color: #8a302c; font-size: 12px; }
 .game-offer-pagination {
   display: flex;
@@ -1252,12 +1275,13 @@
   position: absolute;
   grid-row: 1 / 3;
   inset: 0;
+  bottom: calc(-1 * var(--trade-hand-offset, 0px));
   z-index: 50;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   align-items: end;
   justify-items: start;
-  padding: 8px 9px 2px;
+  padding: 8px 9px 5px;
 }
 .game-trade-panel {
   width: min(100%, 470px);
@@ -1374,7 +1398,7 @@
 .game-hand button:hover > [data-resource-card] { border-color: #805514 !important; }
 
 @media (max-width: 655px) {
-  .game-trade-overlay { padding: 4px 7px 2px; }
+  .game-trade-overlay { padding: 4px 7px 5px; }
   .game-trade-panel { width: 100%; }
   .game-trade-body { padding-inline: 6px; }
   .game-trade-palette [data-resource-card] { height: 55px; }

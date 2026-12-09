@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import {
   BUILD_COSTS,
   DEV_CARD_META,
@@ -31,8 +31,9 @@ const DEV_CARD_ORDER: DevCardType[] = [
   'victoryPoint',
 ];
 
-export function BottomActionBar({ rollId, onTradeCard }: {
+export function BottomActionBar({ rollId, handRef, onTradeCard }: {
   rollId?: string;
+  handRef: Ref<HTMLDivElement>;
   onTradeCard: (resource: ResourceType) => void;
 }) {
   const gameState = useGameStore((s) => s.gameState);
@@ -98,7 +99,7 @@ export function BottomActionBar({ rollId, onTradeCard }: {
 
   return (
     <footer className="game-dock">
-      <div className="game-hand" data-trading={trading} role="group" aria-label={`Your hand, ${totalResources} resources`}>
+      <div ref={handRef} className="game-hand" data-trading={trading} role="group" aria-label={`Your hand, ${totalResources} resources`}>
         {heldResources.length === 0 ? <span className="game-empty-hand">No resource cards</span> : (
           <div className="game-resource-row">
             {heldResources.map((res) => {

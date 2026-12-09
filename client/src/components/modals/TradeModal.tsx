@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, ArrowRightLeft, ArrowUp, Landmark, Users, X } from 'lucide-react';
 import {
   EMPTY_RESOURCES, PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, canAfford,
@@ -8,6 +8,7 @@ import { useGameStore } from '../../store/gameStore';
 import { ResourceCard, ResourceIcon } from '../icons/ResourceIcons';
 
 interface TradeModalProps {
+  handRef: RefObject<HTMLDivElement | null>;
   handPick: { resource: ResourceType } | null;
   bankStart: { receive?: ResourceType } | null;
   onHandPickConsumed: () => void;
@@ -42,7 +43,7 @@ function SelectedCards({ cards, side, onRemove }: {
   );
 }
 
-export function TradeModal({ handPick, bankStart, onHandPickConsumed }: TradeModalProps) {
+export function TradeModal({ handRef, handPick, bankStart, onHandPickConsumed }: TradeModalProps) {
   const gameState = useGameStore((s) => s.gameState);
   const counter = useGameStore((s) => s.counterOfferTarget);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
@@ -67,6 +68,21 @@ export function TradeModal({ handPick, bankStart, onHandPickConsumed }: TradeMod
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const hand = handRef.current;
+    const dock = hand?.offsetParent;
+    const layer = overlay.current;
+    if (!hand || !(dock instanceof HTMLElement) || !layer) return;
+
+    const alignWithHand = () => layer.style.setProperty('--trade-hand-offset', `${hand.offsetTop}px`);
+    alignWithHand();
+    const observer = new ResizeObserver(alignWithHand);
+    observer.observe(dock);
+    observer.observe(hand);
+    return () => observer.disconnect();
+  }, [handRef]);
 
   useEffect(() => {
     const trigger = document.activeElement;
@@ -174,7 +190,7 @@ export function TradeModal({ handPick, bankStart, onHandPickConsumed }: TradeMod
   }
 
   return (
-    <div className="game-trade-overlay">
+    <div ref={overlay} className="game-trade-overlay">
       <div className="game-trade-panel" data-bank={isBank} role="dialog" aria-labelledby="trade-heading" aria-busy={sending}>
         <header className="game-trade-header">
           <h2 id="trade-heading" ref={heading} tabIndex={-1}>
