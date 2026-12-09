@@ -953,6 +953,75 @@ describe('ports, bank trade, player trade & counter-offers', () => {
     });
   });
 
+  it.each(['open', 'auto-declined', 'countered'] as const)(
+    'lets a recipient offer different cards after an automatic decline when the original is %s',
+    (originalStatus) => {
+      let state = completeSetup(createInitialGameState('g1', 'ABCD', makeRoomPlayers(4), makeSettings()));
+      state.phase = 'MAIN';
+      for (const player of state.players) player.resources = EMPTY_RESOURCES();
+      state.players[0].resources.lumber = 2;
+      state.players[1].resources.wool = 1;
+      state.players[2].resources.brick = originalStatus === 'auto-declined' ? 1 : 2;
+
+      const proposed = applyAction(state, {
+        type: 'CREATE_TRADE_OFFER',
+        playerId: 'p1',
+        give: { ...EMPTY_RESOURCES(), lumber: 1 },
+        want: { ...EMPTY_RESOURCES(), brick: 2 },
+        targetPlayerIds: ['p2', 'p3'],
+      });
+      expect(proposed.error).toBeUndefined();
+      state = proposed.state;
+      const original = state.activeTrades[0];
+      expect(original.responses.p2).toBe('declined');
+      expect(applyAction(state, {
+        type: 'RESPOND_TRADE', playerId: 'p2', tradeId: original.id, response: 'accepted',
+      }).error).toBeDefined();
+
+      if (originalStatus === 'countered') {
+        const firstCounter = applyAction(state, {
+          type: 'CREATE_TRADE_OFFER',
+          playerId: 'p3',
+          give: { ...EMPTY_RESOURCES(), brick: 1 },
+          want: { ...EMPTY_RESOURCES(), lumber: 1 },
+          targetPlayerIds: null,
+          counterOfId: original.id,
+        });
+        expect(firstCounter.error).toBeUndefined();
+        state = firstCounter.state;
+      }
+      expect(state.activeTrades[0].status).toBe(originalStatus === 'open' ? 'open' : 'cancelled');
+
+      const counter = {
+        type: 'CREATE_TRADE_OFFER' as const,
+        playerId: 'p2',
+        give: { ...EMPTY_RESOURCES(), wool: 1 },
+        want: { ...EMPTY_RESOURCES(), lumber: 1 },
+        targetPlayerIds: null,
+        counterOfId: original.id,
+      };
+      expect(applyAction(state, { ...counter, playerId: 'p4' }).error).toMatch(/no longer be countered/);
+      expect(applyAction(state, { ...counter, give: { ...EMPTY_RESOURCES(), brick: 1 } }).error)
+        .toMatch(/insufficient resources/iu);
+      const sent = applyAction(state, counter);
+      expect(sent.error).toBeUndefined();
+      const reply = sent.state.activeTrades.at(-1)!;
+      expect(reply).toMatchObject({ counterOfId: original.id, targetPlayerIds: ['p1'], status: 'open' });
+      expect(applyAction(sent.state, counter).error).toMatch(/no longer be countered/);
+
+      const accepted = applyAction(sent.state, {
+        type: 'RESPOND_TRADE', playerId: 'p1', tradeId: reply.id, response: 'accepted',
+      });
+      expect(accepted.error).toBeUndefined();
+      const confirmed = applyAction(accepted.state, {
+        type: 'CONFIRM_TRADE', playerId: 'p2', tradeId: reply.id, acceptedByPlayerId: 'p1',
+      });
+      expect(confirmed.error).toBeUndefined();
+      expect(confirmed.state.players[1].resources.lumber).toBe(1);
+      expect(confirmed.state.players[0].resources.wool).toBe(1);
+    },
+  );
+
   it('END_TURN advances turnNumber, resets playedDevCardThisTurn, and cancels open trades', () => {
     let state = completeSetup(
       createInitialGameState('g1', 'ABCD', makeRoomPlayers(4), makeSettings())

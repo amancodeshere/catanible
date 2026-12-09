@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, ArrowRightLeft, ArrowUp, Landmark, Users, X } from 'lucide-react';
 import {
-  EMPTY_RESOURCES, PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, canAfford,
+  EMPTY_RESOURCES, PLAYER_COLOR_HEX, RESOURCE_META, RESOURCES, canAfford, canCounterTrade,
   type ResourceMap, type ResourceType,
 } from '@catanible/shared';
 import { useGameStore } from '../../store/gameStore';
@@ -127,7 +127,7 @@ export function TradeModal({ handRef, handPick, bankStart, onHandPickConsumed }:
   const isBank = mode === 'bank';
   const currentCounter = counter && gameState.activeTrades.find((trade) => trade.id === counter.id);
   const canTrade = counter
-    ? currentCounter?.status === 'open' && currentCounter.responses[gameState.myPlayerId ?? ''] === 'pending'
+    ? Boolean(currentCounter && gameState.myPlayerId && canCounterTrade(gameState, currentCounter, gameState.myPlayerId))
     : legalActions.canTrade;
 
   function resourceUnavailable(resource: ResourceType) {

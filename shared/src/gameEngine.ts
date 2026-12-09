@@ -55,6 +55,25 @@ function availableTradeResources(state: GameState, playerId: string): ResourceTy
   return RESOURCES.filter((resource) => recipients.some((player) => player.resources[resource] > 0));
 }
 
+export function canCounterTrade(
+  state: Pick<GameState, 'activeTrades' | 'phase' | 'turnNumber'>,
+  offer: TradeOffer,
+  playerId: string
+): boolean {
+  if (state.phase !== 'MAIN' || offer.fromPlayerId === playerId) return false;
+
+  const response = offer.responses[playerId];
+  const autoDeclined = response === 'declined' && offer.autoDeclinedPlayerIds?.includes(playerId);
+  const canRespond = offer.status === 'open' && response === 'pending';
+  const canNegotiateAfterDecline = autoDeclined && (offer.status === 'open' ||
+    (offer.status === 'cancelled' && offer.declinedOnTurn === state.turnNumber));
+  if (!canRespond && !canNegotiateAfterDecline) return false;
+
+  return !state.activeTrades.some((trade) =>
+    trade.counterOfId === offer.id && trade.fromPlayerId === playerId && trade.status !== 'cancelled'
+  );
+}
+
 export function getBestTradeRatio(
   state: GameState | ClientGameState,
   playerId: string,
@@ -1226,9 +1245,9 @@ function applyGameAction(
         return { state, error: 'Cannot create trade offer in current phase' };
       }
       const original = action.counterOfId
-        ? nextState.activeTrades.find((trade) => trade.id === action.counterOfId && trade.status === 'open')
+        ? nextState.activeTrades.find((trade) => trade.id === action.counterOfId)
         : undefined;
-      const isCounter = original?.responses[player.id] === 'pending';
+      const isCounter = original && canCounterTrade(nextState, original, player.id);
       if (action.counterOfId && !isCounter) {
         return { state, error: 'This offer can no longer be countered.' };
       }
@@ -1278,10 +1297,11 @@ function applyGameAction(
         counterOfId: action.counterOfId,
       };
 
-      if (original) {
+      if (original?.responses[player.id] === 'pending') {
         original.responses[player.id] = 'declined';
         if (Object.values(original.responses).every((response) => response === 'declined')) {
           original.status = 'cancelled';
+          if (original.autoDeclinedPlayerIds?.length) original.declinedOnTurn = nextState.turnNumber;
         }
       }
       nextState.activeTrades.push(offer);

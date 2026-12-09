@@ -1,4 +1,4 @@
-import { canAfford, PLAYER_COLOR_HEX, type TradeOffer } from '@catanible/shared';
+import { canAfford, canCounterTrade, PLAYER_COLOR_HEX, type TradeOffer } from '@catanible/shared';
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Check, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { ResourceAmounts } from './ResourceAmounts';
@@ -28,6 +28,7 @@ export function TradeOffers({ offers, selected, onSelect, onClose }: {
   const own = selected.fromPlayerId === game.myPlayerId;
   const response = selected.responses[game.myPlayerId];
   const incoming = open && !own && response === 'pending';
+  const canCounter = canCounterTrade(game, selected, game.myPlayerId);
   const accepted = game.players.filter(({ id }) => selected.responses[id] === 'accepted');
   const waitingCount = Object.values(selected.responses).filter((response) => response === 'pending').length;
   const confirmation = open && own && accepted.length > 0;
@@ -68,12 +69,17 @@ export function TradeOffers({ offers, selected, onSelect, onClose }: {
       </div>
 
       {open && (incoming || own) && !canAffordTrade && <p className="game-offer-error">Your hand no longer covers this trade.</p>}
-      {incoming && (
+      {(incoming || canCounter) && (
         <div className="game-offer-actions">
-          <button type="button" className="game-primary" disabled={!canAffordTrade}
-            onClick={() => respondTrade(selected.id, 'accepted')}><Check size={17} aria-hidden="true" /> Accept</button>
-          <button type="button" onClick={() => openCounterOffer(selected)}>Counter</button>
-          <button type="button" onClick={() => respondTrade(selected.id, 'declined')}>Decline</button>
+          {incoming && (
+            <button type="button" className="game-primary" disabled={!canAffordTrade}
+              onClick={() => respondTrade(selected.id, 'accepted')}><Check size={17} aria-hidden="true" /> Accept</button>
+          )}
+          {canCounter && (
+            <button type="button" className={incoming ? undefined : 'game-primary'}
+              onClick={() => openCounterOffer(selected)}>Counter</button>
+          )}
+          {incoming && <button type="button" onClick={() => respondTrade(selected.id, 'declined')}>Decline</button>}
         </div>
       )}
       {confirmation && (
